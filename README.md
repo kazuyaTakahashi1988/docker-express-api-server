@@ -31,12 +31,10 @@ cp .env.example .env
 <sub># コンテナをビルド & 起動するコマンド</sub>
 
 ```bash
-# アプリは 3030 番、phpMyAdmin は 8080 番ポートを使用
+# ポート番号は　80　/　3000　をそれぞれ使用
 docker compose build
 docker compose up -d
 ```
-
-アプリのコンテナ名は `docker-express-api-server` です。`docker compose exec` ではサービス名 `dockerexpressapiserver` を指定します。
 
 上記コマンド成功後、ローカルに `app/dist` & `app/node_modules` フォルダが自動生成される
 <br>
