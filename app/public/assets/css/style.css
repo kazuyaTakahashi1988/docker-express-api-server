@@ -1,0 +1,267 @@
+html {
+  overflow-y: scroll;
+}
+
+img {
+  max-width: 100%;
+  height: auto;
+  width: auto;
+}
+
+body {
+  padding: 0 0 40px;
+  font:
+    14px "Lucida Grande",
+    Helvetica,
+    Arial,
+    sans-serif;
+  word-break: break-all;
+  background-color: rgb(0 0 0 / 1%);
+}
+
+nav {
+  box-shadow: 0px 2px 3px 0px rgb(0 0 0 / 15%);
+}
+
+.container {
+  box-shadow: 0px 2px 5px 0px rgb(0 0 0 / 15%);
+}
+
+a {
+  color: #00b7ff;
+}
+
+.pList .pTitle {
+  display: -webkit-box;
+  -webkit-line-clamp: 1;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.pList .pContent {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  min-height: 65px;
+}
+
+a:hover {
+  text-decoration: none !important;
+}
+
+.pList a:hover .btn-primary {
+  background-color: #444;
+  border-color: #444;
+}
+
+#drag-drop-area {
+  position: relative;
+  background-color: rgb(0 0 0 / 2%);
+}
+
+#drag-drop-area.dragover::after {
+  content: "SET OK";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translateX(-50%) translateY(-50%);
+  z-index: 10;
+}
+
+#drag-drop-area.dragover::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translateX(-50%) translateY(-50%);
+  width: 100%;
+  height: 100%;
+  background: #e3f2fd;
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+.thum {
+  width: 100%;
+  height: 140px;
+  overflow: hidden;
+  position: relative;
+  margin: 0 auto;
+}
+
+.thum img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translateX(-50%) translateY(-50%);
+  max-width: 100%;
+  max-height: 100%;
+}
+
+.cke_chrome {
+  border: none !important;
+}
+
+.balloon1 {
+  position: relative;
+  display: block;
+  padding: 7px 10px;
+  max-width: calc(100% - 150px);
+  color: #555;
+  font-size: 16px;
+  background: #e3f2fd;
+  margin: 40px 0 0 auto;
+}
+
+.balloon1:before {
+  content: "";
+  position: absolute;
+  top: 50px;
+  left: -30px;
+  margin-top: -15px;
+  border: 10px solid transparent;
+  border-right: 20px solid #e3f2fd;
+}
+
+.balloon1 p {
+  font-size: 16px;
+  line-height: 20px;
+}
+
+.balloon1:nth-of-type(2n + 1) {
+  margin: 40px auto 0 0;
+}
+
+.balloon1:nth-of-type(2n + 1):before {
+  left: inherit;
+  right: -30px;
+  transform: rotate(180deg);
+}
+
+.balloon1 .user {
+  position: absolute;
+  top: 30px;
+  left: -145px;
+  font-size: 20px;
+  font-weight: bold;
+  width: 125px;
+  text-align: center;
+  display: inline-block;
+}
+
+.balloon1 .user b {
+  display: block;
+  margin: -10px auto;
+  width: 50px;
+  height: 50px;
+  border-radius: 100%;
+  overflow: hidden;
+  position: relative;
+}
+
+.balloon1 .user img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translateY(-50%) translateX(-50%);
+}
+
+.balloon1 .user span {
+  display: inline-block;
+  vertical-align: middle;
+}
+
+.balloon1 .user span:nth-child(1) {
+  font-size: 12px;
+}
+
+.balloon1:nth-of-type(2n + 1) .user {
+  left: inherit;
+  right: -140px;
+}
+
+.balloon1 p {
+  margin: 0;
+  padding: 0;
+}
+
+.reply {
+  border-left: 1px solid #ccc;
+  width: calc(100% - 50px);
+  margin-left: auto;
+  margin-top: 30px;
+}
+
+.balloon1 .reply:nth-of-type(1) {
+  margin-top: 20px !important;
+}
+
+#likeBtnArea #like {
+  pointer-events: inherit;
+  display: block;
+}
+
+#likeBtnArea #unLike {
+  pointer-events: none;
+  display: none;
+}
+
+#likeBtnArea.likeOn #like {
+  pointer-events: none;
+  display: none;
+}
+
+#likeBtnArea.likeOn #unLike {
+  pointer-events: inherit;
+  display: block;
+}
+
+.navbar-nav {
+  align-items: center;
+}
+
+.nav-icon {
+  width: 50px;
+  height: 50px;
+  overflow: hidden;
+  position: relative;
+  border-radius: 100%;
+}
+
+.nav-icon img {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translateY(-50%) translateX(-50%);
+}
+
+.detail-lavel {
+  position: relative;
+}
+
+.icon {
+  width: 50px;
+  height: 50px;
+  border-radius: 100%;
+  position: relative;
+  overflow: hidden;
+  display: inline-block;
+  vertical-align: middle;
+  margin-right: 10px;
+}
+
+.icon img {
+  position: absolute;
+  width: 50px;
+  top: 50%;
+  left: 50%;
+  transform: translateY(-50%) translateX(-50%);
+}
+
+.postContent {
+  font-size: 20px;
+  margin-top: 20px;
+  border-top: 1px solid #ccc;
+  padding-top: 20px;
+}
