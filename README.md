@@ -13,13 +13,13 @@
 <sub># git clone でこのアプリのソースをダウンロードするコマンド</sub>
 
 ```bash
-git clone https://github.com/kazuyaTakahashi1988/docker-express.git
+git clone https://github.com/kazuyaTakahashi1988/docker-express-api-server.git
 ```
 
 <sub># このアプリのソースがある階層に移動するコマンド</sub>
 
 ```bash
-cd docker-express
+cd docker-express-api-server
 ```
 
 <sub># 環境変数ファイル（サンプル用）をコピーするコマンド</sub>
@@ -31,10 +31,12 @@ cp .env.example .env
 <sub># コンテナをビルド & 起動するコマンド</sub>
 
 ```bash
-# ポート番号は　80　/　3000　をそれぞれ使用
+# アプリは 3030 番、phpMyAdmin は 8080 番ポートを使用
 docker compose build
 docker compose up -d
 ```
+
+アプリのコンテナ名は `docker-express-api-server` です。`docker compose exec` ではサービス名 `dockerexpressapiserver` を指定します。
 
 上記コマンド成功後、ローカルに `app/dist` & `app/node_modules` フォルダが自動生成される
 <br>
@@ -54,8 +56,8 @@ test -d app/dist && test -d app/node_modules && echo "OK: both directories exist
 <sub># DBにテーブル & ダミーデータを作成するコマンド</sub>
 
 ```bash
-docker compose exec dockerexpress npm run migrate
-docker compose exec dockerexpress npm run seed
+docker compose exec dockerexpressapiserver npm run migrate
+docker compose exec dockerexpressapiserver npm run seed
 ```
 
 ↓↓↓↓↓
@@ -63,7 +65,7 @@ docker compose exec dockerexpress npm run seed
 
 ## Open in your browser
 
-- アプリ： <http://localhost:3000>
+- アプリ： <http://localhost:3030>
 - phpMyAdmin： <http://localhost:8080><br>
   <sub>※ phpMyAdmin はアイパス『 root 』でログイン可</sub>
 
@@ -72,13 +74,7 @@ docker compose exec dockerexpress npm run seed
 ## アプリが開けない場合、追加で以下のコマンドを叩く
 
 ```bash
-docker compose exec dockerexpress npm run typecheck
-docker compose exec dockerexpress npm run build
-docker compose exec dockerexpress npm run dev
+docker compose exec dockerexpressapiserver npm run typecheck
+docker compose exec dockerexpressapiserver npm run build
+docker compose exec dockerexpressapiserver npm run dev
 ```
-
-<br>
-
-## Google Cloud を使用する場合
-
-- Google Cloud リソース用ブランチ： <a href="https://github.com/kazuyaTakahashi1988/docker-express/tree/for-google-cloud" target="_blank">for-google-cloud</a>

@@ -8,13 +8,13 @@ import app from "../app";
 import createDebug from "debug";
 import * as http from "http";
 
-const debug = createDebug("dockerexpress:server");
+const debug = createDebug("dockerexpressapiserver:server");
 
 /**
  * Get port from environment and store in Express.
  */
 
-const port = normalizePort(process.env.PORT || "3000");
+const port = normalizePort(process.env.PORT || "3030");
 app.set("port", port);
 
 /**
