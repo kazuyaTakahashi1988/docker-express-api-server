@@ -18,7 +18,9 @@ passport.use(
         })
         .catch(() => {
           // エラー処理
-          return done(null, false, { message: "認証情報と一致するレコードがありません。" });
+          return done(null, false, {
+            message: "認証情報と一致するレコードがありません。",
+          });
         });
     },
   ),

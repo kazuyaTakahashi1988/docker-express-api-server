@@ -35,7 +35,10 @@ const upload = multer({ storage: storage });
 
 const postValidRules = [
   check("title").not().isEmpty().withMessage("タイトルの項目は必須入力です。"),
-  check("category_id").not().isEmpty().withMessage("カテゴリーの項目は必須入力です。"),
+  check("category_id")
+    .not()
+    .isEmpty()
+    .withMessage("カテゴリーの項目は必須入力です。"),
   check("content").not().isEmpty().withMessage("内容の項目は必須入力です。"),
 ]; // post
 
@@ -43,7 +46,9 @@ const commentValidRules = [
   check("comment").not().isEmpty().withMessage("内容の項目は必須入力です。"),
 ]; // comment
 
-const replyValidRules = [check("reply").not().isEmpty().withMessage("内容の項目は必須入力です。")]; // reply
+const replyValidRules = [
+  check("reply").not().isEmpty().withMessage("内容の項目は必須入力です。"),
+]; // reply
 
 /* --------------------------------------
     ▽ Q & A 記事作成 ▽
@@ -52,57 +57,69 @@ const replyValidRules = [check("reply").not().isEmpty().withMessage("内容の�
 /* GET 作成ページ */
 router.get("/post", async (req, res) => {
   Category.findAll({ order: [["id", "DESC"]] }).then((result) => {
-    res.render("create/post", { user: req.user, categories: result, errors: "", value: "" });
+    res.render("create/post", {
+      user: req.user,
+      categories: result,
+      errors: "",
+      value: "",
+    });
   });
 });
 
 /* POST 作成処理 */
-router.post("/post", upload.single("image"), postValidRules, async (req, res) => {
-  /* ▽ バリデーション エラー時 ▽  */
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) {
-    const categoryResult = await Category.findAll({ order: [["id", "DESC"]] });
-    const value = {
-      title: req.body.title,
-      category: req.body.category_id,
-      content: req.body.content,
-    };
-    return res.render("create/post", {
-      user: req.user,
-      categories: categoryResult,
-      errors: errors.array(),
-      value,
-    });
-  }
-
-  /* ▽ 保存画像ネーミング ▽  */
-  const now = new Date();
-  let saveImageName = `PostImage-${now.getFullYear()}${now.getMonth()}${now.getDate()}${now.getHours()}${now.getMinutes()}${now.getSeconds()}${Math.random().toString(36).slice(-10)}.jpg`;
-
-  /* ▽ 画像圧縮処理 ▽  */
-  if (req.file) {
-    await sharp(destDir + req.file.originalname)
-      .resize(340)
-      .toFormat("jpg")
-      .jpeg({ quality: 20 }) // 圧縮率 0〜100
-      .toFile(destDir + saveImageName, () => {
-        fs.unlinkSync(destDir + req.file.originalname); // 元の画像を削除
+router.post(
+  "/post",
+  upload.single("image"),
+  postValidRules,
+  async (req, res) => {
+    /* ▽ バリデーション エラー時 ▽  */
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      const categoryResult = await Category.findAll({
+        order: [["id", "DESC"]],
       });
-  } else {
-    saveImageName = "";
-  }
+      const value = {
+        title: req.body.title,
+        category: req.body.category_id,
+        content: req.body.content,
+      };
+      return res.render("create/post", {
+        user: req.user,
+        categories: categoryResult,
+        errors: errors.array(),
+        value,
+      });
+    }
 
-  /* ▽ 記事クリエイト処理 ▽  */
-  Post.create({
-    image: saveImageName,
-    title: req.body.title,
-    content: req.body.content,
-    user_id: req.user.id,
-    category_id: req.body.category_id,
-  }).then((result) => {
-    res.redirect(302, `/posts/detail/${result.id}`);
-  });
-});
+    /* ▽ 保存画像ネーミング ▽  */
+    const now = new Date();
+    let saveImageName = `PostImage-${now.getFullYear()}${now.getMonth()}${now.getDate()}${now.getHours()}${now.getMinutes()}${now.getSeconds()}${Math.random().toString(36).slice(-10)}.jpg`;
+
+    /* ▽ 画像圧縮処理 ▽  */
+    if (req.file) {
+      await sharp(destDir + req.file.originalname)
+        .resize(340)
+        .toFormat("jpg")
+        .jpeg({ quality: 20 }) // 圧縮率 0〜100
+        .toFile(destDir + saveImageName, () => {
+          fs.unlinkSync(destDir + req.file.originalname); // 元の画像を削除
+        });
+    } else {
+      saveImageName = "";
+    }
+
+    /* ▽ 記事クリエイト処理 ▽  */
+    Post.create({
+      image: saveImageName,
+      title: req.body.title,
+      content: req.body.content,
+      user_id: req.user.id,
+      category_id: req.body.category_id,
+    }).then((result) => {
+      res.redirect(302, `/posts/detail/${result.id}`);
+    });
+  },
+);
 
 /* --------------------------------------
     ▽ コメント作成 ▽
@@ -112,7 +129,11 @@ router.post("/post", upload.single("image"), postValidRules, async (req, res) =>
 router.get("/comment/:id", async (req, res) => {
   Post.findOne({ where: { id: req.params["id"] } }).then((result) => {
     if (result) {
-      res.render("create/comment", { user: req.user, post: result, errors: "" });
+      res.render("create/comment", {
+        user: req.user,
+        post: result,
+        errors: "",
+      });
     } else {
       res.redirect(302, "/posts/");
     }
@@ -148,15 +169,20 @@ router.post("/comment/:id", commentValidRules, async (req, res) => {
 
 /* GET 作成ページ */
 router.get("/reply/:id", async (req, res) => {
-  Comment.findOne({ where: { id: req.params["id"] }, include: [{ model: User }] }).then(
-    (result) => {
-      if (result) {
-        res.render("create/reply", { user: req.user, comment: result, errors: "" });
-      } else {
-        res.redirect(302, "/posts/");
-      }
-    },
-  );
+  Comment.findOne({
+    where: { id: req.params["id"] },
+    include: [{ model: User }],
+  }).then((result) => {
+    if (result) {
+      res.render("create/reply", {
+        user: req.user,
+        comment: result,
+        errors: "",
+      });
+    } else {
+      res.redirect(302, "/posts/");
+    }
+  });
 });
 
 /* POST 作成処理 */
@@ -176,11 +202,13 @@ router.post("/reply/:id", replyValidRules, async (req, res) => {
   }
 
   /* ▽ リプライクリエイト処理 ▽  */
-  Reply.create({ comment_id: req.params["id"], reply: req.body.reply, user_id: req.user.id }).then(
-    () => {
-      res.redirect(302, `/posts/detail/${req.body.post_id}`);
-    },
-  );
+  Reply.create({
+    comment_id: req.params["id"],
+    reply: req.body.reply,
+    user_id: req.user.id,
+  }).then(() => {
+    res.redirect(302, `/posts/detail/${req.body.post_id}`);
+  });
 });
 
 /* --------------------------------------
@@ -196,9 +224,11 @@ router.post("/like/:id", async (req, res) => {
   }).then((created) => {
     if (created) {
       // データが新規作成された場合
-      Like.findAndCountAll({ where: { post_id: req.params["id"] } }).then((result) => {
-        return res.json({ likeCount: result.count });
-      });
+      Like.findAndCountAll({ where: { post_id: req.params["id"] } }).then(
+        (result) => {
+          return res.json({ likeCount: result.count });
+        },
+      );
     } else {
       return res.json({ likeCount: "erroor" });
     }
@@ -211,9 +241,11 @@ router.post("/unlike/:id", async (req, res) => {
   Like.findOne({ where: { post_id: req.params["id"], user_id: req.user.id } })
     .then(async (resolt) => {
       await resolt.destroy();
-      Like.findAndCountAll({ where: { post_id: req.params["id"] } }).then((result) => {
-        return res.json({ likeCount: result.count });
-      });
+      Like.findAndCountAll({ where: { post_id: req.params["id"] } }).then(
+        (result) => {
+          return res.json({ likeCount: result.count });
+        },
+      );
     })
     .catch(() => {
       res.status(404).json({ likeCount: "erroor" });

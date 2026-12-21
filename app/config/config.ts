@@ -11,7 +11,10 @@ const baseConfig = {
 
 const config = {
   development: baseConfig,
-  test: { ...baseConfig, database: process.env.DB_TEST_NAME || `${baseConfig.database}_test` },
+  test: {
+    ...baseConfig,
+    database: process.env.DB_TEST_NAME || `${baseConfig.database}_test`,
+  },
   production: baseConfig,
 };
 

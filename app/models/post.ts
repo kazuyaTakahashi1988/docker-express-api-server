@@ -10,7 +10,10 @@ export = (sequelize, DataTypes) => {
     static associate(models) {
       // define association here
       Post.belongsTo(models.User, { foreignKey: "user_id", targetKey: "id" });
-      Post.belongsTo(models.Category, { foreignKey: "category_id", targetKey: "id" });
+      Post.belongsTo(models.Category, {
+        foreignKey: "category_id",
+        targetKey: "id",
+      });
       Post.hasMany(models.Like, { foreignKey: "post_id" });
     }
   }

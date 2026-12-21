@@ -11,6 +11,9 @@ export = (sequelize, DataTypes) => {
       // define association here
     }
   }
-  Category.init({ category_name: DataTypes.STRING }, { sequelize, modelName: "Category" });
+  Category.init(
+    { category_name: DataTypes.STRING },
+    { sequelize, modelName: "Category" },
+  );
   return Category;
 };

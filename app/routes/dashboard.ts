@@ -74,43 +74,51 @@ router.get("/", async (req, res) => {
 });
 
 /* post プロフィール更新 */
-router.post("/profile", upload.single("image"), profileValidRules, async (req, res) => {
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) {
-    // バリデーション失敗
-    return res.render("dashboard", { user: req.user, errors: errors.array() });
-  }
-
-  /* ▽ 保存画像ネーミング ▽  */
-  const now = new Date();
-  let saveImageName = `UserImage-${now.getFullYear()}${now.getMonth()}${now.getDate()}${now.getHours()}${now.getMinutes()}${now.getSeconds()}${Math.random().toString(36).slice(-10)}.jpg`;
-
-  /* ▽ 画像圧縮処理 ▽  */
-  if (req.file) {
-    await sharp(destDir + req.file.originalname)
-      .resize(80)
-      .toFormat("jpg")
-      .jpeg({ quality: 20 }) // 圧縮率 0〜100
-      .toFile(destDir + saveImageName, () => {
-        fs.unlinkSync(destDir + req.file.originalname); // 元の画像を削除
+router.post(
+  "/profile",
+  upload.single("image"),
+  profileValidRules,
+  async (req, res) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      // バリデーション失敗
+      return res.render("dashboard", {
+        user: req.user,
+        errors: errors.array(),
       });
-  } else {
-    saveImageName = "";
-  }
-
-  User.findOne({ where: { id: req.user.id } }).then((result) => {
-    result.name = req.body.name;
-    req.user.name = result.name;
-    result.email = req.body.email;
-    req.user.email = result.email;
-    if (saveImageName) {
-      result.image = saveImageName;
-      req.user.image = result.image;
     }
-    result.save();
-    return res.redirect(302, "/dashboard");
-  });
-});
+
+    /* ▽ 保存画像ネーミング ▽  */
+    const now = new Date();
+    let saveImageName = `UserImage-${now.getFullYear()}${now.getMonth()}${now.getDate()}${now.getHours()}${now.getMinutes()}${now.getSeconds()}${Math.random().toString(36).slice(-10)}.jpg`;
+
+    /* ▽ 画像圧縮処理 ▽  */
+    if (req.file) {
+      await sharp(destDir + req.file.originalname)
+        .resize(80)
+        .toFormat("jpg")
+        .jpeg({ quality: 20 }) // 圧縮率 0〜100
+        .toFile(destDir + saveImageName, () => {
+          fs.unlinkSync(destDir + req.file.originalname); // 元の画像を削除
+        });
+    } else {
+      saveImageName = "";
+    }
+
+    User.findOne({ where: { id: req.user.id } }).then((result) => {
+      result.name = req.body.name;
+      req.user.name = result.name;
+      result.email = req.body.email;
+      req.user.email = result.email;
+      if (saveImageName) {
+        result.image = saveImageName;
+        req.user.image = result.image;
+      }
+      result.save();
+      return res.redirect(302, "/dashboard");
+    });
+  },
+);
 
 /* post パスワード更新 */
 router.post("/password", passwordValidRules, async (req, res) => {
@@ -121,8 +129,14 @@ router.post("/password", passwordValidRules, async (req, res) => {
   }
 
   User.findOne({ where: { id: req.user.id } }).then((result) => {
-    if (result && bcrypt.compareSync(req.body.currentpassword, result.password)) {
-      result.password = bcrypt.hashSync(req.body.password, bcrypt.genSaltSync(8));
+    if (
+      result &&
+      bcrypt.compareSync(req.body.currentpassword, result.password)
+    ) {
+      result.password = bcrypt.hashSync(
+        req.body.password,
+        bcrypt.genSaltSync(8),
+      );
       req.user.password = result.password;
       result.save();
       return res.redirect(302, "/dashboard");

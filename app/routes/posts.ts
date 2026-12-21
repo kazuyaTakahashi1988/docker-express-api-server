@@ -60,7 +60,9 @@ router.get("/user/:id", async (req, res) => {
 
 /* GET 一覧（カテゴリー） */
 router.get("/category/:id", async (req, res) => {
-  const categoryOne = await Category.findOne({ where: { id: req.params["id"] } });
+  const categoryOne = await Category.findOne({
+    where: { id: req.params["id"] },
+  });
 
   const page = req.query.page || 1;
   Post.findAndCountAll({
@@ -102,7 +104,9 @@ router.get("/detail/:id", async (req, res) => {
   }).then(async (result) => {
     let judge: unknown = false; // Likeしたかの判定
     if (req.user) {
-      judge = await Like.findOne({ where: { post_id: req.params["id"], user_id: req.user.id } });
+      judge = await Like.findOne({
+        where: { post_id: req.params["id"], user_id: req.user.id },
+      });
     }
     res.render("posts/detail", {
       user: req.user,

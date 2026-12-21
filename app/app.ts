@@ -115,9 +115,13 @@ if (isLiveReloadEnabled) {
       const contentType = String(res.getHeader("Content-Type") || "");
       const looksLikeHtml =
         typeof body === "string" &&
-        (contentType.includes("text/html") || /^\s*(<!doctype html|<html)/i.test(body));
+        (contentType.includes("text/html") ||
+          /^\s*(<!doctype html|<html)/i.test(body));
       if (looksLikeHtml && body.includes("</body>")) {
-        body = body.replace("</body>", '<script src="/__live-reload/client.js"></script></body>');
+        body = body.replace(
+          "</body>",
+          '<script src="/__live-reload/client.js"></script></body>',
+        );
       }
       return originalSend.call(this, body);
     };
@@ -139,7 +143,9 @@ if (isLiveReloadEnabled) {
     watchedFiles.set(filePath, modifiedAt);
     seenFiles.add(filePath);
 
-    return previousModifiedAt !== undefined && previousModifiedAt !== modifiedAt;
+    return (
+      previousModifiedAt !== undefined && previousModifiedAt !== modifiedAt
+    );
   };
 
   const scanDirectory = (directory: string, seenFiles: Set<string>) => {

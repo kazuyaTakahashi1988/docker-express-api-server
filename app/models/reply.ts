@@ -13,7 +13,11 @@ export = (sequelize, DataTypes) => {
     }
   }
   Reply.init(
-    { user_id: DataTypes.INTEGER, comment_id: DataTypes.INTEGER, reply: DataTypes.TEXT },
+    {
+      user_id: DataTypes.INTEGER,
+      comment_id: DataTypes.INTEGER,
+      reply: DataTypes.TEXT,
+    },
     { sequelize, modelName: "Reply" },
   );
   return Reply;

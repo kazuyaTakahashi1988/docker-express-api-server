@@ -173,8 +173,9 @@ function getCodeForLiteralDetection(line, isInEjs) {
 
 function isBlockOpening(code) {
   return (
-    /^(if|for|while|switch|catch|function|class|try|else|finally)\b/.test(code) ||
-    /=>\s*{$/.test(code)
+    /^(if|for|while|switch|catch|function|class|try|else|finally)\b/.test(
+      code,
+    ) || /=>\s*{$/.test(code)
   );
 }
 
@@ -215,7 +216,9 @@ function updateLiteralStack(line, literalStack, isInEjs) {
     const char = code[index];
 
     if (char === "{" || char === "[") {
-      literalStack.push(isLiteralOpening(code.slice(0, index + 1).trim(), char));
+      literalStack.push(
+        isLiteralOpening(code.slice(0, index + 1).trim(), char),
+      );
       continue;
     }
 
@@ -225,7 +228,11 @@ function updateLiteralStack(line, literalStack, isInEjs) {
   }
 }
 
-function shouldAddCommaToNestedLiteralClose(line, literalStackBefore, literalStackAfter) {
+function shouldAddCommaToNestedLiteralClose(
+  line,
+  literalStackBefore,
+  literalStackAfter,
+) {
   const trimmed = line.trim();
 
   return (
@@ -264,7 +271,11 @@ function addTrailingCommas(text) {
 
       if (
         isJsLine &&
-        shouldAddCommaToNestedLiteralClose(formattedLine, stackBefore, literalStack)
+        shouldAddCommaToNestedLiteralClose(
+          formattedLine,
+          stackBefore,
+          literalStack,
+        )
       ) {
         formattedLine = addTrailingComma(formattedLine);
       }
@@ -320,7 +331,9 @@ function countEjsDelta(line) {
   let match;
 
   while ((match = EJS_BLOCK_PATTERN.exec(line))) {
-    delta += countBraceDelta(match[0].replace(/^<%-?=?#?/, "").replace(/%>$/, ""));
+    delta += countBraceDelta(
+      match[0].replace(/^<%-?=?#?/, "").replace(/%>$/, ""),
+    );
   }
 
   EJS_BLOCK_PATTERN.lastIndex = 0;
@@ -420,7 +433,10 @@ function formatEjs(text) {
     addTrailingCommas(
       collapseExtraBlankLines(
         convertInMatchedBlocks(
-          convertInMatchedBlocks(convertHtmlAttributeQuotes(text), EJS_BLOCK_PATTERN),
+          convertInMatchedBlocks(
+            convertHtmlAttributeQuotes(text),
+            EJS_BLOCK_PATTERN,
+          ),
           SCRIPT_BLOCK_PATTERN,
         ),
       ),
@@ -430,17 +446,27 @@ function formatEjs(text) {
 
 module.exports = {
   languages: [
-    { name: "EJS", parsers: ["ejs-limited"], extensions: [".ejs"], vscodeLanguageIds: ["ejs"] },
+    {
+      name: "EJS",
+      parsers: ["ejs-limited"],
+      extensions: [".ejs"],
+      vscodeLanguageIds: ["ejs"],
+    },
   ],
   parsers: {
     "ejs-limited": {
-      parse: (text) => ({ type: "ejs-limited-document", text: formatEjs(text) }),
+      parse: (text) => ({
+        type: "ejs-limited-document",
+        text: formatEjs(text),
+      }),
       astFormat: "ejs-limited-document",
       locStart: () => 0,
       locEnd: (node) => node.text.length,
     },
   },
   printers: {
-    "ejs-limited-document": { print: (path) => builders.concat([path.getValue().text]) },
+    "ejs-limited-document": {
+      print: (path) => builders.concat([path.getValue().text]),
+    },
   },
 };
