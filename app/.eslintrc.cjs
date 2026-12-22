@@ -49,7 +49,7 @@ module.exports = {
         "@typescript-eslint/no-require-imports": "error",
         "@typescript-eslint/no-non-null-assertion": "error",
         "@typescript-eslint/prefer-includes": "error",
-        "@typescript-eslint/no-unsafe-member-access": "warn",
+        "@typescript-eslint/no-unsafe-member-access": "error",
         "@typescript-eslint/no-unsafe-type-assertion": "error",
         "@typescript-eslint/consistent-type-imports": [
           "error",
@@ -81,9 +81,9 @@ module.exports = {
         ],
 
         // アプリの運用条件に応じて安全性を判断する項目
-        "sonarjs/content-length": "warn",
-        "sonarjs/pseudo-random": "warn",
-        "sonarjs/x-powered-by": "warn",
+        "sonarjs/content-length": "error",
+        "sonarjs/pseudo-random": "error",
+        "sonarjs/x-powered-by": "error",
 
         // 関数の複雑度と条件分岐の深さ
         "sonarjs/cognitive-complexity": ["error", 10],
