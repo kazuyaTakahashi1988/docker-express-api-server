@@ -16,6 +16,7 @@ import session from "express-session";
 import { check, validationResult } from "express-validator";
 import createError from "http-errors";
 import logger from "morgan";
+import { MulterError } from "multer";
 
 import passport from "./auth";
 import db from "./models";
@@ -27,6 +28,7 @@ import postsRouter from "./routes/posts";
 
 const User = db.User;
 const app = express();
+app.disable("x-powered-by");
 const isLiveReloadEnabled = process.env.LIVE_RELOAD === "true";
 const sourceRoot = process.cwd();
 const publicDir = isLiveReloadEnabled
@@ -408,6 +410,9 @@ const errorHandler: express.ErrorRequestHandler = (
   res,
   _next,
 ) => {
+  if (err instanceof MulterError && err.code === "LIMIT_FILE_SIZE") {
+    return res.status(413).send("画像は8 MB未満にしてください。");
+  }
   res.locals.message = err.message;
   res.locals.error = req.app.get("env") === "development" ? err : {};
   res.status(err.status || 500);

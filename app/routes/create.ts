@@ -1,11 +1,8 @@
-import * as fs from "fs";
-
 import { Router } from "express";
 import { check, validationResult } from "express-validator";
-import multer, { diskStorage } from "multer";
-import sharp from "sharp";
 
 import db from "../models";
+import { saveImage, upload } from "./_image-upload";
 import { getUser } from "./get-user";
 
 import type { Request, Response } from "express";
@@ -17,20 +14,6 @@ const Category = db.Category;
 const Comment = db.Comment;
 const Reply = db.Reply;
 const Like = db.Like;
-
-/* --------------------------------------
-    ▽ 画像UPロード ▽
--------------------------------------- */
-
-const destDir = "public/uploads/";
-const storage = diskStorage({
-  destination: destDir,
-  filename: function (req, file, cb) {
-    cb(null, file.originalname);
-  },
-});
-
-const upload = multer({ storage: storage });
 
 /* --------------------------------------
     ▽ バリデーション・ルール ▽
@@ -101,23 +84,7 @@ router.post(
       });
     }
 
-    /* ▽ 保存画像ネーミング ▽  */
-    const now = new Date();
-    let saveImageName = `PostImage-${now.getFullYear()}${now.getMonth()}${now.getDate()}${now.getHours()}${now.getMinutes()}${now.getSeconds()}${Math.random().toString(36).slice(-10)}.jpg`;
-
-    /* ▽ 画像圧縮処理 ▽  */
-    const file = req.file;
-    if (file) {
-      await sharp(destDir + file.originalname)
-        .resize(340)
-        .toFormat("jpg")
-        .jpeg({ quality: 20 }) // 圧縮率 0〜100
-        .toFile(destDir + saveImageName, () => {
-          fs.unlinkSync(destDir + file.originalname); // 元の画像を削除
-        });
-    } else {
-      saveImageName = "";
-    }
+    const saveImageName = await saveImage(req.file, "PostImage", 340);
 
     /* ▽ 記事クリエイト処理 ▽  */
     Post.create({
@@ -288,22 +255,7 @@ router.post("/unlike/:id", (req, res) => {
 
 /* POST */
 router.post("/CKEditorUpload", upload.single("upload"), async (req, res) => {
-  /* ▽ 保存画像ネーミング ▽  */
-  const now = new Date();
-  let saveImageName = `CKEditorImage-${now.getFullYear()}${now.getMonth()}${now.getDate()}${now.getHours()}${now.getMinutes()}${now.getSeconds()}${Math.random().toString(36).slice(-10)}.jpg`;
-
-  /* ▽ 画像圧縮処理 ▽  */
-  const file = req.file;
-  if (file) {
-    await sharp(destDir + file.originalname)
-      .toFormat("jpg")
-      .jpeg({ quality: 20 }) // 圧縮率 0〜100
-      .toFile(destDir + saveImageName, () => {
-        fs.unlinkSync(destDir + file.originalname); // 元の画像を削除
-      });
-  } else {
-    saveImageName = "";
-  }
+  const saveImageName = await saveImage(req.file, "CKEditorImage");
 
   /* ▽ ckeditor.jsに返却するデータを生成する ▽ */
   const CKEditorFuncNum = req.query.CKEditorFuncNum;

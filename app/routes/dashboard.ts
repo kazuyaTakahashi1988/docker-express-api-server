@@ -1,32 +1,15 @@
-import * as fs from "fs";
-
 import bcrypt from "bcryptjs";
 import { Router } from "express";
 import { check, validationResult } from "express-validator";
-import multer, { diskStorage } from "multer";
-import sharp from "sharp";
 
 import db from "../models";
+import { saveImage, upload } from "./_image-upload";
 import { getUser } from "./get-user";
 
 import type { Request, Response } from "express";
 
 const router = Router();
 const User = db.User;
-
-/* --------------------------------------
-    ▽ 画像UPロード ▽
--------------------------------------- */
-
-const destDir = "public/uploads/";
-const storage = diskStorage({
-  destination: destDir,
-  filename: function (req, file, cb) {
-    cb(null, file.originalname);
-  },
-});
-
-const upload = multer({ storage: storage });
 
 /* --------------------------------------
     ▽ バリデーション・ルール ▽
@@ -107,23 +90,7 @@ router.post(
       });
     }
 
-    /* ▽ 保存画像ネーミング ▽  */
-    const now = new Date();
-    let saveImageName = `UserImage-${now.getFullYear()}${now.getMonth()}${now.getDate()}${now.getHours()}${now.getMinutes()}${now.getSeconds()}${Math.random().toString(36).slice(-10)}.jpg`;
-
-    /* ▽ 画像圧縮処理 ▽  */
-    const file = req.file;
-    if (file) {
-      await sharp(destDir + file.originalname)
-        .resize(80)
-        .toFormat("jpg")
-        .jpeg({ quality: 20 }) // 圧縮率 0〜100
-        .toFile(destDir + saveImageName, () => {
-          fs.unlinkSync(destDir + file.originalname); // 元の画像を削除
-        });
-    } else {
-      saveImageName = "";
-    }
+    const saveImageName = await saveImage(req.file, "UserImage", 80);
 
     const user = getUser(req);
     User.findOne({ where: { id: user.id } }).then((result) => {
