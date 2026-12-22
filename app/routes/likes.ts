@@ -1,7 +1,9 @@
-import express from "express";
-import db from "./../models";
+import { Router } from "express";
 
-const router = express.Router();
+import db from "../models";
+import { getUser } from "./get-user";
+
+const router = Router();
 const Like = db.Like;
 const Post = db.Post;
 const User = db.User;
@@ -9,13 +11,13 @@ const User = db.User;
 const perPage = 6; // 表示ページ数
 
 /* GET 一覧（お気に入り） */
-router.get("/", async (req, res) => {
+router.get("/", (req, res) => {
   const page = req.query.page || 1; // ?page= のクエリ情報
 
   Like.findAndCountAll({
-    where: { user_id: req.user.id },
+    where: { user_id: getUser(req).id },
     order: [["id", "DESC"]],
-    offset: (page - 1) * perPage,
+    offset: (Number(page) - 1) * perPage,
     limit: perPage,
     include: [{ model: Post, include: [{ model: User }] }],
   }).then((result) => {

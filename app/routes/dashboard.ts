@@ -1,14 +1,17 @@
-import express from "express";
-import db from "./../models";
-
-const router = express.Router();
-
-import multer from "multer";
-import sharp from "sharp";
-import bcrypt from "bcryptjs";
 import * as fs from "fs";
-import { check, validationResult } from "express-validator";
 
+import bcrypt from "bcryptjs";
+import { Router } from "express";
+import { check, validationResult } from "express-validator";
+import multer, { diskStorage } from "multer";
+import sharp from "sharp";
+
+import db from "../models";
+import { getUser } from "./get-user";
+
+import type { Request, Response } from "express";
+
+const router = Router();
 const User = db.User;
 
 /* --------------------------------------
@@ -16,7 +19,7 @@ const User = db.User;
 -------------------------------------- */
 
 const destDir = "public/uploads/";
-const storage = multer.diskStorage({
+const storage = diskStorage({
   destination: destDir,
   filename: function (req, file, cb) {
     cb(null, file.originalname);
@@ -28,6 +31,13 @@ const upload = multer({ storage: storage });
 /* --------------------------------------
     ▽ バリデーション・ルール ▽
 -------------------------------------- */
+
+type Profile = { name: string; email: string };
+type PasswordChange = {
+  currentpassword: string;
+  password: string;
+  passwordConfirmation: string;
+};
 
 const profileValidRules = [
   check("name").not().isEmpty().withMessage("名前の項目は必須入力です。"),
@@ -45,7 +55,12 @@ const passwordValidRules = [
     .isEmpty()
     .withMessage("現在のパスワードの項目は必須入力です。")
     .custom((value, { req }) => {
-      if (!bcrypt.compareSync(req.body.currentpassword, req.user.password)) {
+      const body: PasswordChange = req.body;
+      const user: Express.User | undefined = req.user;
+      if (
+        !user?.password ||
+        !bcrypt.compareSync(body.currentpassword, user.password)
+      ) {
         throw new Error("現在のパスワードが一致しません。");
       }
       return true;
@@ -57,7 +72,8 @@ const passwordValidRules = [
     .isLength({ min: 8, max: 25 })
     .withMessage("パスワードは8文字から25文字にしてください。")
     .custom((value, { req }) => {
-      if (req.body.password !== req.body.passwordConfirmation) {
+      const body: PasswordChange = req.body;
+      if (body.password !== body.passwordConfirmation) {
         throw new Error("新しいパスワード（確認）と一致しません。");
       }
       return true;
@@ -69,7 +85,7 @@ const passwordValidRules = [
 -------------------------------------- */
 
 /* GET /dashboard/ page. */
-router.get("/", async (req, res) => {
+router.get("/", (req, res) => {
   res.render("dashboard", { user: req.user, errors: "" });
 });
 
@@ -78,7 +94,10 @@ router.post(
   "/profile",
   upload.single("image"),
   profileValidRules,
-  async (req, res) => {
+  async (
+    req: Request<Record<string, never>, unknown, Profile>,
+    res: Response,
+  ) => {
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
       // バリデーション失敗
@@ -93,26 +112,28 @@ router.post(
     let saveImageName = `UserImage-${now.getFullYear()}${now.getMonth()}${now.getDate()}${now.getHours()}${now.getMinutes()}${now.getSeconds()}${Math.random().toString(36).slice(-10)}.jpg`;
 
     /* ▽ 画像圧縮処理 ▽  */
-    if (req.file) {
-      await sharp(destDir + req.file.originalname)
+    const file = req.file;
+    if (file) {
+      await sharp(destDir + file.originalname)
         .resize(80)
         .toFormat("jpg")
         .jpeg({ quality: 20 }) // 圧縮率 0〜100
         .toFile(destDir + saveImageName, () => {
-          fs.unlinkSync(destDir + req.file.originalname); // 元の画像を削除
+          fs.unlinkSync(destDir + file.originalname); // 元の画像を削除
         });
     } else {
       saveImageName = "";
     }
 
-    User.findOne({ where: { id: req.user.id } }).then((result) => {
+    const user = getUser(req);
+    User.findOne({ where: { id: user.id } }).then((result) => {
       result.name = req.body.name;
-      req.user.name = result.name;
+      user.name = result.name;
       result.email = req.body.email;
-      req.user.email = result.email;
+      user.email = result.email;
       if (saveImageName) {
         result.image = saveImageName;
-        req.user.image = result.image;
+        user.image = result.image;
       }
       result.save();
       return res.redirect(302, "/dashboard");
@@ -121,34 +142,47 @@ router.post(
 );
 
 /* post パスワード更新 */
-router.post("/password", passwordValidRules, async (req, res) => {
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) {
-    // バリデーション失敗
-    return res.render("dashboard", { user: req.user, errors: errors.array() });
-  }
-
-  User.findOne({ where: { id: req.user.id } }).then((result) => {
-    if (
-      result &&
-      bcrypt.compareSync(req.body.currentpassword, result.password)
-    ) {
-      result.password = bcrypt.hashSync(
-        req.body.password,
-        bcrypt.genSaltSync(8),
-      );
-      req.user.password = result.password;
-      result.save();
-      return res.redirect(302, "/dashboard");
+router.post(
+  "/password",
+  passwordValidRules,
+  (
+    req: Request<Record<string, never>, unknown, PasswordChange>,
+    res: Response,
+  ) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      // バリデーション失敗
+      return res.render("dashboard", {
+        user: req.user,
+        errors: errors.array(),
+      });
     }
-    return res.redirect(302, "/dashboard");
-  });
-});
+
+    const user = getUser(req);
+    User.findOne({ where: { id: user.id } }).then((result) => {
+      if (
+        result?.password &&
+        bcrypt.compareSync(req.body.currentpassword, result.password)
+      ) {
+        result.password = bcrypt.hashSync(
+          req.body.password,
+          bcrypt.genSaltSync(8),
+        );
+        user.password = result.password;
+        result.save();
+        return res.redirect(302, "/dashboard");
+      }
+      return res.redirect(302, "/dashboard");
+    });
+  },
+);
 
 /* post アカウントを削除 */
-router.post("/deleat", async (req, res) => {
-  const userId = req.user.id;
-  req.session.passport.user = undefined;
+router.post("/deleat", (req, res) => {
+  const userId = getUser(req).id;
+  if (req.session.passport) {
+    req.session.passport.user = undefined;
+  }
   res.clearCookie("remember_me");
   User.findOne({ where: { id: userId } }).then((user) => {
     user.destroy();

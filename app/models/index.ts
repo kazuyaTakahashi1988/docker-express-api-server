@@ -3,7 +3,9 @@
 import * as fs from "fs";
 import { createRequire } from "module";
 import * as path from "path";
-import Sequelize from "sequelize";
+
+import { DataTypes, Sequelize } from "sequelize";
+
 import configSet from "../config/config";
 
 const basename = path.basename(__filename);
@@ -40,7 +42,11 @@ const db: Record<string, LoadedModel> = {};
 
 let sequelize;
 if (config.use_env_variable) {
-  sequelize = new Sequelize(process.env[config.use_env_variable], config);
+  const uri = process.env[config.use_env_variable];
+  if (!uri) {
+    throw new Error(`Missing environment variable: ${config.use_env_variable}`);
+  }
+  sequelize = new Sequelize(uri, config);
 } else {
   sequelize = new Sequelize(
     config.database,
@@ -57,9 +63,9 @@ fs.readdirSync(__dirname)
     );
   })
   .forEach((file: string) => {
-    const model = requireModel(path.join(__dirname, file))(
+    const model: LoadedModel = requireModel(path.join(__dirname, file))(
       sequelize,
-      Sequelize.DataTypes,
+      DataTypes,
     );
     db[model.name] = model;
   });
@@ -70,7 +76,4 @@ Object.keys(db).forEach((modelName: string) => {
   }
 });
 
-db.sequelize = sequelize;
-db.Sequelize = Sequelize;
-
-export default db;
+export default Object.assign(db, { sequelize, Sequelize });

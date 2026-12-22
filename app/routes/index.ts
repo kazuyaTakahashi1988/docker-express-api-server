@@ -1,13 +1,14 @@
-import express from "express";
-import db from "./../models";
+import { Router } from "express";
 
-const router = express.Router();
+import db from "../models";
+
+const router = Router();
 const Post = db.Post;
 
 const perPage = 6; // 表示ページ数
 
 /* GET home page. */
-router.get("/", async (req, res) => {
+router.get("/", (req, res) => {
   Post.findAll({ order: [["id", "DESC"]], limit: perPage }).then((posts) => {
     res.render("index", { user: req.user, posts });
   });

@@ -4,9 +4,11 @@
  * Module dependencies.
  */
 
-import app from "../app";
-import createDebug from "debug";
 import * as http from "http";
+
+import createDebug from "debug";
+
+import app from "../app";
 
 const debug = createDebug("dockerexpressapiserver:server");
 
@@ -55,26 +57,23 @@ function normalizePort(val) {
  * Event listener for HTTP server "error" event.
  */
 
-function onError(error) {
+function onError(error: NodeJS.ErrnoException) {
   if (error.syscall !== "listen") {
     throw error;
   }
 
   const bind = typeof port === "string" ? "Pipe " + port : "Port " + port;
 
-  // handle specific listen errors with friendly messages
-  switch (error.code) {
-    case "EACCES":
-      console.error(bind + " requires elevated privileges");
-      process.exit(1);
-      break;
-    case "EADDRINUSE":
-      console.error(bind + " is already in use");
-      process.exit(1);
-      break;
-    default:
-      throw error;
+  const messages = new Map([
+    ["EACCES", " requires elevated privileges"],
+    ["EADDRINUSE", " is already in use"],
+  ]);
+  const message = error.code && messages.get(error.code);
+  if (!message) {
+    throw error;
   }
+  console.error(bind + message);
+  process.exit(1);
 }
 
 /**

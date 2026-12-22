@@ -1,7 +1,8 @@
-import express from "express";
-import db from "./../models";
+import { Router } from "express";
 
-const router = express.Router();
+import db from "../models";
+
+const router = Router();
 
 const User = db.User;
 const Post = db.Post;
@@ -17,12 +18,12 @@ const perPage = 6; // 表示ページ数
 -------------------------------------- */
 
 /* GET 一覧（Q & A） */
-router.get("/", async (req, res) => {
+router.get("/", (req, res) => {
   const page = req.query.page || 1; // ?page= のクエリ情報
 
   Post.findAndCountAll({
     order: [["id", "DESC"]],
-    offset: (page - 1) * perPage,
+    offset: (Number(page) - 1) * perPage,
     limit: perPage,
   }).then((result) => {
     res.render("posts", {
@@ -44,7 +45,7 @@ router.get("/user/:id", async (req, res) => {
   Post.findAndCountAll({
     order: [["id", "DESC"]],
     where: { user_id: req.params["id"] },
-    offset: (page - 1) * perPage,
+    offset: (Number(page) - 1) * perPage,
     limit: perPage,
   }).then((result) => {
     res.render("posts", {
@@ -68,7 +69,7 @@ router.get("/category/:id", async (req, res) => {
   Post.findAndCountAll({
     order: [["id", "DESC"]],
     where: { category_id: req.params["id"] },
-    offset: (page - 1) * perPage,
+    offset: (Number(page) - 1) * perPage,
     limit: perPage,
   }).then((result) => {
     res.render("posts", {
@@ -98,7 +99,7 @@ router.get("/detail/:id", async (req, res) => {
   Comment.findAndCountAll({
     order: [["id", "DESC"]],
     where: { post_id: req.params["id"] },
-    offset: (page - 1) * perPage,
+    offset: (Number(page) - 1) * perPage,
     limit: perPage,
     include: [{ model: User }, { model: Reply, include: [{ model: User }] }],
   }).then(async (result) => {

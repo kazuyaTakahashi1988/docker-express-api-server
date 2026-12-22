@@ -1,13 +1,20 @@
 "use strict";
 import { Model } from "sequelize";
-export = (sequelize, DataTypes) => {
+
+import type {
+  ModelStatic,
+  Sequelize,
+  DataTypes as SequelizeTypes,
+} from "sequelize";
+
+export = (sequelize: Sequelize, DataTypes: typeof SequelizeTypes) => {
   class Post extends Model {
     /**
      * Helper method for defining associations.
      * This method is not a part of Sequelize lifecycle.
      * The `models/index` file will call this method automatically.
      */
-    static associate(models) {
+    static associate(models: Record<string, ModelStatic<Model>>) {
       // define association here
       Post.belongsTo(models.User, { foreignKey: "user_id", targetKey: "id" });
       Post.belongsTo(models.Category, {

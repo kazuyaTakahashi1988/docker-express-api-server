@@ -4,20 +4,20 @@
 /*
 /* ------------------------------------------------ */
 
-import createError from "http-errors";
-import express from "express";
+import * as crypto from "crypto";
 import * as fs from "fs";
-import logger from "morgan";
 import * as path from "path";
 
-// 認証関連 ミドルウェア
-import cookieParser from "cookie-parser";
-import * as crypto from "crypto";
-import passport from "./auth";
-import session from "express-session";
-import flash from "connect-flash";
-import { check, validationResult } from "express-validator";
 import bcrypt from "bcryptjs";
+import flash from "connect-flash";
+import cookieParser from "cookie-parser";
+import express, { json, static as serveStatic, urlencoded } from "express";
+import session from "express-session";
+import { check, validationResult } from "express-validator";
+import createError from "http-errors";
+import logger from "morgan";
+
+import passport from "./auth";
 import db from "./models";
 import createRouter from "./routes/create";
 import dashboardRouter from "./routes/dashboard";
@@ -38,8 +38,8 @@ const viewsDir = isLiveReloadEnabled
 const liveReloadServerId = `${Date.now()}-${process.pid}`;
 
 // use 認証関連 ミドルウェア
-app.use(express.json());
-app.use(express.urlencoded({ extended: true }));
+app.use(json());
+app.use(urlencoded({ extended: true }));
 app.use(flash());
 app.use(
   session({
@@ -51,7 +51,7 @@ app.use(
 app.use(passport.initialize());
 app.use(passport.session());
 app.use(cookieParser());
-app.use(express.static(publicDir));
+app.use(serveStatic(publicDir));
 
 /* ---------------------------
   ▽ ejs setup ▽
@@ -62,6 +62,10 @@ app.set("view cache", !isLiveReloadEnabled);
 app.use(logger("dev"));
 
 if (isLiveReloadEnabled) {
+  enableLiveReload();
+}
+
+function enableLiveReload() {
   type LiveReloadClient = { write(data: string): unknown };
   const liveReloadClients = new Set<LiveReloadClient>();
   let reloadTimer: NodeJS.Timeout | undefined;
@@ -111,13 +115,14 @@ if (isLiveReloadEnabled) {
 
   app.use((req, res, next) => {
     const originalSend = res.send;
-    res.send = function sendWithLiveReload(body) {
+    res.send = function sendWithLiveReload(body: unknown) {
       const contentType = String(res.getHeader("Content-Type") || "");
-      const looksLikeHtml =
+      if (
         typeof body === "string" &&
         (contentType.includes("text/html") ||
-          /^\s*(<!doctype html|<html)/i.test(body));
-      if (looksLikeHtml && body.includes("</body>")) {
+          /^\s*(<!doctype html|<html)/i.test(body)) &&
+        body.includes("</body>")
+      ) {
         body = body.replace(
           "</body>",
           '<script src="/__live-reload/client.js"></script></body>',
@@ -198,33 +203,33 @@ if (isLiveReloadEnabled) {
 --------------------------- */
 
 /* 「次回から省略」済みユーザーへの処理 */
-const autoAuthMW = (req, res, next) => {
-  if (req.isAuthenticated()) {
-    next();
-  } else if (req.cookies.remember_me) {
-    const [rememberToken, hash] = req.cookies.remember_me.split("|");
-    User.findAll({ where: { rememberToken: rememberToken } }).then((users) => {
-      for (const i in users) {
-        const user = users[i];
-        const verifyingHash = crypto
-          .createHmac("sha256", APP_KEY)
-          .update(user.id + "-" + rememberToken)
-          .digest("hex");
-        if (hash === verifyingHash) {
-          return req.login(user, () => {
-            next();
-          });
-        }
-      }
-      next();
-    });
-  } else {
-    next();
+const autoAuthMW: express.RequestHandler = (req, res, next) => {
+  const cookies: Record<string, unknown> = req.cookies;
+  const cookie = cookies.remember_me;
+  if (req.isAuthenticated() || typeof cookie !== "string" || !cookie) {
+    return next();
   }
+
+  const [rememberToken, hash] = cookie.split("|");
+  User.findAll({ where: { rememberToken: rememberToken } }).then((users) => {
+    for (const i in users) {
+      const user = users[i];
+      const verifyingHash = crypto
+        .createHmac("sha256", APP_KEY)
+        .update(user.id + "-" + rememberToken)
+        .digest("hex");
+      if (hash === verifyingHash) {
+        return req.login(user, () => {
+          next();
+        });
+      }
+    }
+    next();
+  });
 };
 
 /* 認証必須ページの処理 */
-const mustAuthMW = (req, res, next) => {
+const mustAuthMW: express.RequestHandler = (req, res, next) => {
   if (req.isAuthenticated()) {
     next();
   } else {
@@ -267,7 +272,8 @@ const regiValidRules = [
     .isLength({ min: 8, max: 25 })
     .withMessage("パスワードは8文字から25文字にしてください。")
     .custom((value, { req }) => {
-      if (req.body.password !== req.body.passwordConfirmation) {
+      const body: { password: string; passwordConfirmation: string } = req.body;
+      if (body.password !== body.passwordConfirmation) {
         throw new Error("パスワード（確認）と一致しません。");
       }
       return true;
@@ -275,7 +281,7 @@ const regiValidRules = [
 ];
 
 // 認証済みならTOPリダイレクト ミドルウェア
-const judgeAuthMW = (req, res, next) => {
+const judgeAuthMW: express.RequestHandler = (req, res, next) => {
   if (req.isAuthenticated()) {
     res.redirect(302, "/");
   } else {
@@ -293,29 +299,38 @@ app.get("/register", judgeAuthMW, (req, res) => {
 });
 
 // 作成実行
-app.post("/register", judgeAuthMW, regiValidRules, (req, res) => {
-  const errors = validationResult(req);
-  if (!errors.isEmpty()) {
-    // バリデーション失敗
-    // return res.status(422).json({ errors: errors.array() });
-    return res.render("auth/register", { errors: errors.array() });
-  }
-  // 送信されたデータ
-  const name = req.body.name;
-  const email = req.body.email;
-  const password = req.body.password;
-  // ユーザーデータを登録
-  User.findOrCreate({
-    where: { email: email },
-    defaults: {
-      name: name,
-      email: email,
-      password: bcrypt.hashSync(password, bcrypt.genSaltSync(8)),
-    },
-  }).then(() => {
-    res.redirect(307, "/login");
-  });
-});
+type Registration = { name: string; email: string; password: string };
+app.post(
+  "/register",
+  judgeAuthMW,
+  regiValidRules,
+  (
+    req: express.Request<Record<string, never>, unknown, Registration>,
+    res: express.Response,
+  ) => {
+    const errors = validationResult(req);
+    if (!errors.isEmpty()) {
+      // バリデーション失敗
+      // return res.status(422).json({ errors: errors.array() });
+      return res.render("auth/register", { errors: errors.array() });
+    }
+    // 送信されたデータ
+    const name = req.body.name;
+    const email = req.body.email;
+    const password = req.body.password;
+    // ユーザーデータを登録
+    User.findOrCreate({
+      where: { email: email },
+      defaults: {
+        name: name,
+        email: email,
+        password: bcrypt.hashSync(password, bcrypt.genSaltSync(8)),
+      },
+    }).then(() => {
+      res.redirect(307, "/login");
+    });
+  },
+);
 
 /* ---------------------------
   ▽ ログイン認証 ▽
@@ -337,12 +352,16 @@ app.post(
     badRequestMessage: "「メールアドレス」と「パスワード」は必須入力です。",
   }),
   (req, res, next) => {
-    if (!req.body.remember) {
+    const body: { remember?: string } = req.body;
+    if (!body.remember) {
       // 次回もログインを省略しない場合
       res.clearCookie("remember_me");
       return next();
     }
     const user = req.user;
+    if (!user?.save) {
+      return next(createError(401));
+    }
     const rememberToken = crypto.randomBytes(20).toString("hex"); // ランダムな文字列
     const hash = crypto
       .createHmac("sha256", APP_KEY)
@@ -357,8 +376,9 @@ app.post(
     return next();
   },
   (req, res) => {
-    if (req.cookies.afterAuthPATH) {
-      const rePATH = req.cookies.afterAuthPATH.slice();
+    const cookies: Record<string, unknown> = req.cookies;
+    const rePATH = cookies.afterAuthPATH;
+    if (typeof rePATH === "string" && rePATH) {
       res.clearCookie("afterAuthPATH");
       res.redirect(rePATH);
     } else {
@@ -369,7 +389,9 @@ app.post(
 
 // ログアウトページ
 app.get("/logout", (req, res) => {
-  req.session.passport.user = undefined;
+  if (req.session.passport) {
+    req.session.passport.user = undefined;
+  }
   res.clearCookie("remember_me");
   res.redirect("/");
 });
@@ -380,11 +402,17 @@ app.get("/logout", (req, res) => {
 app.use((req, res, next) => {
   next(createError(404));
 });
-app.use((err, req, res, _next) => {
+const errorHandler: express.ErrorRequestHandler = (
+  err: createError.HttpError,
+  req,
+  res,
+  _next,
+) => {
   res.locals.message = err.message;
   res.locals.error = req.app.get("env") === "development" ? err : {};
   res.status(err.status || 500);
   res.render("error");
-});
+};
+app.use(errorHandler);
 
 export = app;

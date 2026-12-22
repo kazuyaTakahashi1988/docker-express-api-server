@@ -58,6 +58,14 @@ docker compose exec dockerexpressapiserver npm run migrate
 docker compose exec dockerexpressapiserver npm run seed
 ```
 
+<sub># typecheck & ビルド & アプリ起動するコマンド</sub>
+
+```bash
+docker compose exec dockerexpressapiserver npm run typecheck
+docker compose exec dockerexpressapiserver npm run build
+docker compose exec dockerexpressapiserver npm run dev
+```
+
 ↓↓↓↓↓
 <br>
 
@@ -66,13 +74,3 @@ docker compose exec dockerexpressapiserver npm run seed
 - アプリ： <http://localhost:3030>
 - phpMyAdmin： <http://localhost:8080><br>
   <sub>※ phpMyAdmin はアイパス『 root 』でログイン可</sub>
-
-<br>
-
-## アプリが開けない場合、追加で以下のコマンドを叩く
-
-```bash
-docker compose exec dockerexpressapiserver npm run typecheck
-docker compose exec dockerexpressapiserver npm run build
-docker compose exec dockerexpressapiserver npm run dev
-```
