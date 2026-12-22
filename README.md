@@ -31,7 +31,7 @@ cp .env.example .env
 <sub># コンテナをビルド & 起動するコマンド</sub>
 
 ```bash
-# ポート番号は　80　/　3000　をそれぞれ使用
+# ポート番号は　80　/　3030　をそれぞれ使用
 docker compose build
 docker compose up -d
 ```
