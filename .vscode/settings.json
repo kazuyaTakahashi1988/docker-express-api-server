@@ -9,12 +9,14 @@
   "editor.tabSize": 2,
   "files.insertFinalNewline": true,
   "editor.detectIndentation": false,
+  "editor.codeActionsOnSave": { "source.fixAll.eslint": "never" },
+  "eslint.codeActionsOnSave.rules": ["import/order", "sort-imports"],
   "[typescript]": {
     "editor.tabSize": 2,
     "editor.insertSpaces": true,
-    "editor.defaultFormatter": "esbenp.prettier-vscode"
+    "editor.defaultFormatter": "esbenp.prettier-vscode",
+    "editor.codeActionsOnSave": { "source.fixAll.eslint": "always" }
   },
-  "editor.codeActionsOnSave": { "source.fixAll.eslint": "never" },
   "[javascript]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
   "[typescriptreact]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
   "[javascriptreact]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
