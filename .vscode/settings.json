@@ -2,30 +2,24 @@
   "files.associations": {
     "*.ejs": "ejs"
   },
-  "editor.formatOnSave": true,
-  "editor.defaultFormatter": "esbenp.prettier-vscode",
   "prettier.documentSelectors": ["**/*.ejs"],
-  "prettier.configPath": "app/.prettierrc",
-  "prettier.prettierPath": "app/node_modules/prettier",
-  "eslint.workingDirectories": [
-    {
-      "directory": "app",
-      "changeProcessCWD": true
-    }
-  ],
-  "eslint.validate": ["javascript", "javascriptreact", "typescript", "typescriptreact"],
-  "[ejs]": {
-    "editor.defaultFormatter": "esbenp.prettier-vscode",
-    "editor.formatOnSave": true,
-    "editor.formatOnSaveMode": "file"
-  },
+  "js/ts.referencesCodeLens.enabled": true,
+  "editor.defaultFormatter": "esbenp.prettier-vscode",
+  "editor.formatOnSave": true,
+  "editor.tabSize": 2,
+  "files.insertFinalNewline": true,
+  "editor.detectIndentation": false,
   "[typescript]": {
+    "editor.tabSize": 2,
+    "editor.insertSpaces": true,
     "editor.defaultFormatter": "esbenp.prettier-vscode"
   },
-  "[javascript]": {
-    "editor.defaultFormatter": "esbenp.prettier-vscode"
-  },
-  "[json]": {
-    "editor.defaultFormatter": "esbenp.prettier-vscode"
-  }
+  "editor.codeActionsOnSave": { "source.fixAll.eslint": "never" },
+  "[javascript]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+  "[typescriptreact]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+  "[javascriptreact]": { "editor.defaultFormatter": "esbenp.prettier-vscode" },
+  "prettier.prettierPath": "./app/node_modules/prettier",
+  "prettier.requireConfig": true,
+  "js/ts.tsdk.path": "./app/node_modules/typescript/lib",
+  "eslint.workingDirectories": ["./app"],
 }

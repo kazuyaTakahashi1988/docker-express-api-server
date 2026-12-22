@@ -16,7 +16,12 @@ function removeWithRetry(targetPath) {
 
   for (let attempt = 1; attempt <= attempts; attempt += 1) {
     try {
-      fs.rmSync(targetPath, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 });
+      fs.rmSync(targetPath, {
+        recursive: true,
+        force: true,
+        maxRetries: 3,
+        retryDelay: 100,
+      });
       return;
     } catch (error) {
       if (!removableErrorCodes.has(error.code) || attempt === attempts) {

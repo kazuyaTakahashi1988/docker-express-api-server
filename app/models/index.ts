@@ -3,7 +3,9 @@
 import * as fs from "fs";
 import { createRequire } from "module";
 import * as path from "path";
-import Sequelize from "sequelize";
+
+import { DataTypes, Sequelize } from "sequelize";
+
 import configSet from "../config/config";
 
 const basename = path.basename(__filename);
@@ -15,7 +17,9 @@ type LoadedModel = {
   associate?: (models: Record<string, LoadedModel>) => void;
   findAll: (...args: unknown[]) => Promise<ModelRecord[]>;
   findOne: (...args: unknown[]) => Promise<ModelRecord>;
-  findAndCountAll: (...args: unknown[]) => Promise<{ rows: ModelRecord[]; count: number }>;
+  findAndCountAll: (
+    ...args: unknown[]
+  ) => Promise<{ rows: ModelRecord[]; count: number }>;
   create: (...args: unknown[]) => Promise<ModelRecord>;
   findOrCreate: (...args: unknown[]) => Promise<[ModelRecord, boolean]>;
   [key: string]: unknown;
@@ -38,17 +42,31 @@ const db: Record<string, LoadedModel> = {};
 
 let sequelize;
 if (config.use_env_variable) {
-  sequelize = new Sequelize(process.env[config.use_env_variable], config);
+  const uri = process.env[config.use_env_variable];
+  if (!uri) {
+    throw new Error(`Missing environment variable: ${config.use_env_variable}`);
+  }
+  sequelize = new Sequelize(uri, config);
 } else {
-  sequelize = new Sequelize(config.database, config.username, config.password, config);
+  sequelize = new Sequelize(
+    config.database,
+    config.username,
+    config.password,
+    config,
+  );
 }
 
 fs.readdirSync(__dirname)
   .filter((file: string) => {
-    return file.indexOf(".") !== 0 && file !== basename && file.slice(-3) === ".js";
+    return (
+      file.indexOf(".") !== 0 && file !== basename && file.slice(-3) === ".js"
+    );
   })
   .forEach((file: string) => {
-    const model = requireModel(path.join(__dirname, file))(sequelize, Sequelize.DataTypes);
+    const model: LoadedModel = requireModel(path.join(__dirname, file))(
+      sequelize,
+      DataTypes,
+    );
     db[model.name] = model;
   });
 
@@ -58,7 +76,4 @@ Object.keys(db).forEach((modelName: string) => {
   }
 });
 
-db.sequelize = sequelize;
-db.Sequelize = Sequelize;
-
-export default db;
+export default Object.assign(db, { sequelize, Sequelize });

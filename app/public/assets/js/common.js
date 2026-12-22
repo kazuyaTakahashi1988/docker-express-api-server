@@ -128,8 +128,13 @@ const MoveTo = (() => {
     const href = dom.getAttribute("href") || dom.getAttribute("data-target");
     // The element to be scrolled
     const target =
-      href && href !== "#" ? document.getElementById(href.substring(1)) : document.body;
-    const options = mergeObject(this.options, _getOptionsFromTriggerDom(dom, this.options));
+      href && href !== "#"
+        ? document.getElementById(href.substring(1))
+        : document.body;
+    const options = mergeObject(
+      this.options,
+      _getOptionsFromTriggerDom(dom, this.options),
+    );
 
     if (typeof callback === "function") {
       options.callback = callback;
@@ -158,7 +163,8 @@ const MoveTo = (() => {
 
     options = mergeObject(this.options, options);
 
-    let distance = typeof target === "number" ? target : target.getBoundingClientRect().top;
+    let distance =
+      typeof target === "number" ? target : target.getBoundingClientRect().top;
     const from = countScrollTop(options.container);
     let startTime = null;
     let lastYOffset;
@@ -187,7 +193,12 @@ const MoveTo = (() => {
       }
       lastYOffset = currentYOffset;
 
-      const val = this.easeFunctions[options.easing](timeElapsed, from, distance, options.duration);
+      const val = this.easeFunctions[options.easing](
+        timeElapsed,
+        from,
+        distance,
+        options.duration,
+      );
 
       options.container.scroll(0, val);
 

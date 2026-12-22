@@ -1,6 +1,9 @@
 "use strict";
 import { Model } from "sequelize";
-export = (sequelize, DataTypes) => {
+
+import type { Sequelize, DataTypes as SequelizeTypes } from "sequelize";
+
+export = (sequelize: Sequelize, DataTypes: typeof SequelizeTypes) => {
   class Category extends Model {
     /**
      * Helper method for defining associations.
@@ -11,6 +14,9 @@ export = (sequelize, DataTypes) => {
       // define association here
     }
   }
-  Category.init({ category_name: DataTypes.STRING }, { sequelize, modelName: "Category" });
+  Category.init(
+    { category_name: DataTypes.STRING },
+    { sequelize, modelName: "Category" },
+  );
   return Category;
 };
