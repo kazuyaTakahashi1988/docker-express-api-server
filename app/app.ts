@@ -14,11 +14,13 @@ import cookieParser from "cookie-parser";
 import express, { json, static as serveStatic, urlencoded } from "express";
 import session from "express-session";
 import { check, validationResult } from "express-validator";
+import helmet from "helmet";
 import createError from "http-errors";
 import logger from "morgan";
 import { MulterError } from "multer";
 
 import passport from "./auth";
+import { createAuthRateLimiter, csrfProtection } from "./middleware/security";
 import db from "./models";
 import createRouter from "./routes/create";
 import dashboardRouter from "./routes/dashboard";
@@ -39,13 +41,52 @@ const viewsDir = isLiveReloadEnabled
   : path.join(__dirname, "views");
 const liveReloadServerId = `${Date.now()}-${process.pid}`;
 
+// EJS のインラインスクリプトにはレスポンスごとに異なる nonce を渡す。
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        scriptSrc: [
+          "'self'",
+          "https://ajax.googleapis.com",
+          "https://www.googletagmanager.com",
+          (_req, res) => {
+            const nonce = crypto.randomBytes(16).toString("base64");
+            if (
+              "locals" in res &&
+              res.locals &&
+              typeof res.locals === "object"
+            ) {
+              Object.assign(res.locals, { cspNonce: nonce });
+            }
+            return "'nonce-" + nonce + "'";
+          },
+        ],
+        connectSrc: ["'self'", "https://*.google-analytics.com"],
+        upgradeInsecureRequests:
+          process.env.NODE_ENV === "production" ? [] : null,
+      },
+    },
+  }),
+);
+
+// 静的ファイルの配信ではセッションを作成しない。
+app.use(serveStatic(publicDir));
+
+const cookieOptions = {
+  httpOnly: true,
+  secure: process.env.NODE_ENV === "production",
+  sameSite: "lax",
+} as const;
+
 // use 認証関連 ミドルウェア
-app.use(json());
-app.use(urlencoded({ extended: true }));
+app.use(json({ limit: "100kb" }));
+app.use(urlencoded({ extended: true, limit: "100kb" }));
 app.use(flash());
 app.use(
   session({
     secret: process.env.SESSION_SECRET || "change-me-in-local-env",
+    cookie: cookieOptions,
     resave: true,
     saveUninitialized: true,
   }),
@@ -53,7 +94,6 @@ app.use(
 app.use(passport.initialize());
 app.use(passport.session());
 app.use(cookieParser());
-app.use(serveStatic(publicDir));
 
 /* ---------------------------
   ▽ ejs setup ▽
@@ -205,7 +245,7 @@ function enableLiveReload() {
 --------------------------- */
 
 /* 「次回から省略」済みユーザーへの処理 */
-const autoAuthMW: express.RequestHandler = (req, res, next) => {
+const autoAuthMW: express.RequestHandler = async (req, res, next) => {
   const cookies: Record<string, unknown> = req.cookies;
   const cookie = cookies.remember_me;
   if (req.isAuthenticated() || typeof cookie !== "string" || !cookie) {
@@ -213,21 +253,17 @@ const autoAuthMW: express.RequestHandler = (req, res, next) => {
   }
 
   const [rememberToken, hash] = cookie.split("|");
-  User.findAll({ where: { rememberToken: rememberToken } }).then((users) => {
-    for (const i in users) {
-      const user = users[i];
-      const verifyingHash = crypto
-        .createHmac("sha256", APP_KEY)
-        .update(user.id + "-" + rememberToken)
-        .digest("hex");
-      if (hash === verifyingHash) {
-        return req.login(user, () => {
-          next();
-        });
-      }
+  const users = await User.findAll({ where: { rememberToken } });
+  for (const user of users) {
+    const verifyingHash = crypto
+      .createHmac("sha256", APP_KEY)
+      .update(user.id + "-" + rememberToken)
+      .digest("hex");
+    if (hash === verifyingHash) {
+      return req.login(user, next);
     }
-    next();
-  });
+  }
+  next();
 };
 
 /* 認証必須ページの処理 */
@@ -235,7 +271,7 @@ const mustAuthMW: express.RequestHandler = (req, res, next) => {
   if (req.isAuthenticated()) {
     next();
   } else {
-    res.cookie("afterAuthPATH", req.originalUrl);
+    res.cookie("afterAuthPATH", req.originalUrl, cookieOptions);
     return res.redirect(302, "/login");
   }
 };
@@ -304,9 +340,11 @@ app.get("/register", judgeAuthMW, (req, res) => {
 type Registration = { name: string; email: string; password: string };
 app.post(
   "/register",
+  csrfProtection,
+  createAuthRateLimiter(),
   judgeAuthMW,
   regiValidRules,
-  (
+  async (
     req: express.Request<Record<string, never>, unknown, Registration>,
     res: express.Response,
   ) => {
@@ -321,16 +359,15 @@ app.post(
     const email = req.body.email;
     const password = req.body.password;
     // ユーザーデータを登録
-    User.findOrCreate({
+    await User.findOrCreate({
       where: { email: email },
       defaults: {
         name: name,
         email: email,
         password: bcrypt.hashSync(password, bcrypt.genSaltSync(8)),
       },
-    }).then(() => {
-      res.redirect(307, "/login");
     });
+    res.redirect(307, "/login");
   },
 );
 
@@ -347,13 +384,15 @@ app.get("/login", judgeAuthMW, (req, res) => {
 // 認証実行
 app.post(
   "/login",
+  csrfProtection,
+  createAuthRateLimiter(),
   judgeAuthMW,
   passport.authenticate("local", {
     failureRedirect: "/login",
     failureFlash: true,
     badRequestMessage: "「メールアドレス」と「パスワード」は必須入力です。",
   }),
-  (req, res, next) => {
+  async (req, res, next) => {
     const body: { remember?: string } = req.body;
     if (!body.remember) {
       // 次回もログインを省略しない場合
@@ -370,8 +409,9 @@ app.post(
       .update(user.id + "-" + rememberToken)
       .digest("hex");
     user.rememberToken = rememberToken;
-    user.save();
+    await user.save();
     res.cookie("remember_me", rememberToken + "|" + hash, {
+      ...cookieOptions,
       path: "/",
       maxAge: 5 * 365 * 24 * 60 * 60 * 1000, // 5年
     });
@@ -380,17 +420,19 @@ app.post(
   (req, res) => {
     const cookies: Record<string, unknown> = req.cookies;
     const rePATH = cookies.afterAuthPATH;
-    if (typeof rePATH === "string" && rePATH) {
-      res.clearCookie("afterAuthPATH");
-      res.redirect(rePATH);
-    } else {
-      res.redirect("/dashboard");
+    res.clearCookie("afterAuthPATH");
+    if (
+      typeof rePATH === "string" &&
+      /^\/(?:dashboard|likes|create)(?:[/?]|$)/.test(rePATH)
+    ) {
+      return res.redirect(rePATH);
     }
+    return res.redirect("/dashboard");
   },
 );
 
-// ログアウトページ
-app.get("/logout", (req, res) => {
+// ログアウト
+app.post("/logout", csrfProtection, (req, res) => {
   if (req.session.passport) {
     req.session.passport.user = undefined;
   }
@@ -408,14 +450,20 @@ const errorHandler: express.ErrorRequestHandler = (
   err: createError.HttpError,
   req,
   res,
-  _next,
+  next,
 ) => {
+  if (res.headersSent) {
+    return next(err);
+  }
   if (err instanceof MulterError && err.code === "LIMIT_FILE_SIZE") {
     return res.status(413).send("画像は8 MB未満にしてください。");
   }
-  res.locals.message = err.message;
-  res.locals.error = req.app.get("env") === "development" ? err : {};
-  res.status(err.status || 500);
+  const status = err.status || 500;
+  const development = req.app.get("env") === "development";
+  res.locals.message =
+    development || err.expose ? err.message : createError(status).message;
+  res.locals.error = development ? err : {};
+  res.status(status);
   res.render("error");
 };
 app.use(errorHandler);

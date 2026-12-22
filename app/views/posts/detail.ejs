@@ -44,8 +44,8 @@ let args = {
           <p class="text-left text-primary"><b>Like：<%- post.Likes.length %></b></p>
         <% } else { %>
           <div id="likeBtnArea" class="<%- judge && "likeOn" %>">
-            <button type="button" class="btn btn-secondary py-0 px-1" onClick="likeBtn('/create/like/<%= post.id %>')" id="like"><small class="text-white"><b>Like：<span class="likeCount"><%- post.Likes.length %></span></b></small></button>
-            <button type="button" class="btn btn-warning py-0 px-1" onClick="likeBtn('/create/unlike/<%= post.id %>')" id="unLike"><small class="text-dark"><b>Like：<span class="likeCount"><%= post.Likes.length %></span></b></small></button>
+            <button type="button" class="btn btn-secondary py-0 px-1" data-url="/create/like/<%= post.id %>" id="like"><small class="text-white"><b>Like：<span class="likeCount"><%- post.Likes.length %></span></b></small></button>
+            <button type="button" class="btn btn-warning py-0 px-1" data-url="/create/unlike/<%= post.id %>" id="unLike"><small class="text-dark"><b>Like：<span class="likeCount"><%= post.Likes.length %></span></b></small></button>
           </div>
         <% }  %><br>
         <p class="text-left mb-2">
@@ -64,7 +64,7 @@ let args = {
             <%- post.User.image && `<a href="/posts/user/${post.User.id}" class="icon"><img src="/uploads/${post.User.image}"></a>` %><span class="text3"><small><%- TIME %></small></span><span class="thumbup"><i class="fa fa-thumbs-o-up"></i></span></div>
         </div>
         <div class="d-block my-5 border rounded btn btn-primary"><a href="/create/comment/<%= post.id %>" class="d-block text-white p-2">+ コメント</a></div>
-        <a href="javascript:history.back();">&raquo; 前ページに戻る</a>
+        <a id="goBack" href="/posts">&raquo; 前ページに戻る</a>
       </div>
 
       <% comments.forEach( comment => { %>
@@ -119,19 +119,29 @@ let args = {
     <%- include("./../_inc/load-body-footer",{ args, user }) %>
     <%- include("./../_inc/load-body-js",{ args, user }) %>
 
-    <script>
+    <script nonce="<%= cspNonce %>">
+      document.getElementById("goBack").addEventListener("click", (event) => {
+        event.preventDefault();
+        history.back();
+      });
       const likeBtnArea = document.getElementById("likeBtnArea");
       const likeCount = document.getElementsByClassName("likeCount");
       const likeBtn = async (sURL) => {
-        likeBtnArea.classList.toggle("likeOn");
         const response = await fetch(sURL, {
           method: "POST",
         });
+        if (!response.ok) return;
         const jsondata = await response.json();
+        likeBtnArea.classList.toggle("likeOn");
         for (let index = 0; index < likeCount.length; index++) {
-          likeCount[index].innerHTML = jsondata["likeCount"];
+          likeCount[index].textContent = jsondata.likeCount;
         }
       }
+      likeBtnArea?.querySelectorAll("button[data-url]").forEach((button) => {
+        button.addEventListener("click", () => {
+          likeBtn(button.dataset.url).catch(console.error);
+        });
+      });
     </script>
   </body>
 

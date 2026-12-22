@@ -1,3 +1,5 @@
+const expressSecurity = require("eslint-plugin-express-security");
+
 module.exports = {
   root: true,
   env: { es2022: true, node: true },
@@ -28,6 +30,7 @@ module.exports = {
     {
       files: ["**/*.ts"],
       parserOptions: { projectService: true },
+      plugins: ["express-security"],
       settings: {
         "import/resolver": {
           typescript: {
@@ -55,6 +58,21 @@ module.exports = {
           "error",
           { prefer: "type-imports" },
         ],
+
+        // 非同期処理とエラー処理
+        "@typescript-eslint/no-floating-promises": "error",
+        "@typescript-eslint/no-misused-promises": "error",
+        "@typescript-eslint/await-thenable": "error",
+        "@typescript-eslint/only-throw-error": "error",
+        "@typescript-eslint/prefer-promise-reject-errors": "error",
+        "@typescript-eslint/return-await": ["error", "in-try-catch"],
+
+        // Express Security の推奨設定から、認証・機密情報に関する警告をエラーにする
+        ...expressSecurity.configs.recommended.rules,
+        "express-security/no-sensitive-data-in-query": "error",
+        "express-security/require-csrf-protection": "error",
+        // X-Powered-By は sonarjs/x-powered-by で検査する
+        "express-security/no-x-powered-by-header": "off",
 
         // import のグループと各メンバーの並び順
         "import/order": [

@@ -83,7 +83,7 @@ let args = {
     <% /* -------------------------
     ▽ 画像のドラッグ＆ドロップ処理 ▽
     ------------------------------- */%>
-    <script>
+    <script nonce="<%= cspNonce %>">
       const fileArea = document.getElementById("drag-drop-area");
       const fileInput = document.getElementById("fileInput");
 
@@ -107,7 +107,7 @@ let args = {
     ▽ ckeditor ▽
     ------------------------------- */%>
     <script src="/modules/ckeditor/ckeditor/ckeditor.js"></script>
-    <script>
+    <script nonce="<%= cspNonce %>">
       CKEDITOR.replace("content", {
         filebrowserUploadUrl: "/create/CKEditorUpload",
         filebrowserUploadMethod: "form",

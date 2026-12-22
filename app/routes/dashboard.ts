@@ -1,7 +1,9 @@
 import bcrypt from "bcryptjs";
 import { Router } from "express";
 import { check, validationResult } from "express-validator";
+import createError from "http-errors";
 
+import { createAuthRateLimiter, csrfProtection } from "../middleware/security";
 import db from "../models";
 import { saveImage, upload } from "./_image-upload";
 import { getUser } from "./get-user";
@@ -9,7 +11,15 @@ import { getUser } from "./get-user";
 import type { Request, Response } from "express";
 
 const router = Router();
+router.use(csrfProtection);
+
 const User = db.User;
+
+async function findUser(id: Express.User["id"]) {
+  const user = await User.findOne({ where: { id } });
+  if (!user) throw createError(404);
+  return user;
+}
 
 /* --------------------------------------
     ▽ バリデーション・ルール ▽
@@ -93,26 +103,24 @@ router.post(
     const saveImageName = await saveImage(req.file, "UserImage", 80);
 
     const user = getUser(req);
-    User.findOne({ where: { id: user.id } }).then((result) => {
-      result.name = req.body.name;
-      user.name = result.name;
-      result.email = req.body.email;
-      user.email = result.email;
-      if (saveImageName) {
-        result.image = saveImageName;
-        user.image = result.image;
-      }
-      result.save();
-      return res.redirect(302, "/dashboard");
-    });
+    const result = await findUser(user.id);
+    result.name = req.body.name;
+    result.email = req.body.email;
+    if (saveImageName) result.image = saveImageName;
+    await result.save();
+    user.name = result.name;
+    user.email = result.email;
+    user.image = result.image;
+    return res.redirect(302, "/dashboard");
   },
 );
 
 /* post パスワード更新 */
 router.post(
   "/password",
+  createAuthRateLimiter(),
   passwordValidRules,
-  (
+  async (
     req: Request<Record<string, never>, unknown, PasswordChange>,
     res: Response,
   ) => {
@@ -126,35 +134,31 @@ router.post(
     }
 
     const user = getUser(req);
-    User.findOne({ where: { id: user.id } }).then((result) => {
-      if (
-        result?.password &&
-        bcrypt.compareSync(req.body.currentpassword, result.password)
-      ) {
-        result.password = bcrypt.hashSync(
-          req.body.password,
-          bcrypt.genSaltSync(8),
-        );
-        user.password = result.password;
-        result.save();
-        return res.redirect(302, "/dashboard");
-      }
-      return res.redirect(302, "/dashboard");
-    });
+    const result = await findUser(user.id);
+    if (
+      result.password &&
+      bcrypt.compareSync(req.body.currentpassword, result.password)
+    ) {
+      result.password = bcrypt.hashSync(
+        req.body.password,
+        bcrypt.genSaltSync(8),
+      );
+      await result.save();
+      user.password = result.password;
+    }
+    return res.redirect(302, "/dashboard");
   },
 );
 
 /* post アカウントを削除 */
-router.post("/deleat", (req, res) => {
-  const userId = getUser(req).id;
+router.post("/deleat", async (req, res) => {
+  const user = await findUser(getUser(req).id);
+  await user.destroy();
   if (req.session.passport) {
     req.session.passport.user = undefined;
   }
   res.clearCookie("remember_me");
-  User.findOne({ where: { id: userId } }).then((user) => {
-    user.destroy();
-    return res.redirect(302, "/");
-  });
+  return res.redirect(302, "/");
 });
 
 export = router;

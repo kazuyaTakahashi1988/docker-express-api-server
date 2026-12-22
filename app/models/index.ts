@@ -16,7 +16,8 @@ type LoadedModel = {
   name: string;
   associate?: (models: Record<string, LoadedModel>) => void;
   findAll: (...args: unknown[]) => Promise<ModelRecord[]>;
-  findOne: (...args: unknown[]) => Promise<ModelRecord>;
+  findOne: (...args: unknown[]) => Promise<ModelRecord | null>;
+  count: (...args: unknown[]) => Promise<number>;
   findAndCountAll: (
     ...args: unknown[]
   ) => Promise<{ rows: ModelRecord[]; count: number }>;
@@ -34,8 +35,8 @@ type ModelRecord = {
   category_name?: unknown;
   post_id?: string | number;
   Post?: ModelRecord;
-  save: () => Promise<unknown> | unknown;
-  destroy: () => Promise<unknown> | unknown;
+  save: () => Promise<unknown>;
+  destroy: () => Promise<unknown>;
   [key: string]: unknown;
 };
 const db: Record<string, LoadedModel> = {};

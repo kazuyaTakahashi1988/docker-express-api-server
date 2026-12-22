@@ -1,0 +1,213 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const { once } = require("node:events");
+const { after, before, test } = require("node:test");
+
+const bcrypt = require("bcryptjs");
+
+process.env.NODE_ENV = "test";
+process.env.LIVE_RELOAD = "false";
+const app = require("../dist/app");
+const db = require("../dist/models").default;
+
+let server;
+let baseUrl;
+before(async () => {
+  server = app.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  baseUrl = "http://127.0.0.1:" + server.address().port;
+});
+after(async () => {
+  await new Promise((resolve) => server.close(resolve));
+  await db.sequelize.close();
+});
+
+function request(path, options = {}, headers = { origin: baseUrl }) {
+  return fetch(baseUrl + path, {
+    redirect: "manual",
+    signal: AbortSignal.timeout(5000),
+    ...options,
+    headers: { ...headers, ...options.headers },
+  });
+}
+
+async function login(t, afterAuthPath = "/dashboard") {
+  const password = "test-password";
+  t.mock.method(db.User, "findOne", async () => ({
+    id: 1,
+    password: bcrypt.hashSync(password, 4),
+  }));
+  const response = await request("/login", {
+    method: "POST",
+    headers: { cookie: "afterAuthPATH=" + encodeURIComponent(afterAuthPath) },
+    body: new URLSearchParams({ email: "user@example.com", password }),
+  });
+  assert.equal(response.status, 302);
+  const cookie = response.headers
+    .getSetCookie()
+    .find((value) => value.startsWith("connect.sid="));
+  return {
+    cookie: cookie.split(";")[0],
+    location: response.headers.get("location"),
+  };
+}
+
+test("送信元が異なるか確認できない POST を拒否し、同一オリジンのログアウトは許可する", async () => {
+  for (const headers of [
+    {},
+    { origin: "null" },
+    { origin: "https://example.org" },
+    { origin: baseUrl.replace("http:", "https:") },
+    { origin: baseUrl, "sec-fetch-site": "cross-site" },
+    { referer: "https://example.org/" },
+  ]) {
+    const response = await request("/logout", { method: "POST" }, headers);
+    assert.equal(response.status, 403);
+  }
+  for (const headers of [
+    { origin: baseUrl },
+    { referer: baseUrl + "/dashboard" },
+    { "sec-fetch-site": "same-origin" },
+  ]) {
+    const response = await request("/logout", { method: "POST" }, headers);
+    assert.equal(response.status, 302);
+    assert.equal(response.headers.get("location"), "/");
+  }
+  assert.equal((await request("/logout")).status, 404);
+});
+
+test("静的ファイルでセッションを作らず、認証用 Cookie には保護属性を付ける", async () => {
+  const css = await request("/assets/css/style.css");
+  assert.equal(css.status, 200);
+  assert.equal(css.headers.has("set-cookie"), false);
+  const response = await request("/dashboard");
+  assert.equal(response.status, 302);
+  const cookies = response.headers.getSetCookie();
+  for (const name of ["connect.sid", "afterAuthPATH"]) {
+    const cookie = cookies.find((value) => value.startsWith(name + "="));
+    assert.match(cookie, /; HttpOnly/i);
+    assert.match(cookie, /; SameSite=Lax/i);
+  }
+});
+
+test("認証、投稿、プロフィールの各処理で外部からの POST を拒否する", async (t) => {
+  const { cookie } = await login(t);
+  for (const path of [
+    "/login",
+    "/register",
+    "/create/post",
+    "/dashboard/profile",
+  ]) {
+    const response = await request(path, {
+      method: "POST",
+      headers: { cookie, origin: "https://example.org" },
+    });
+    assert.equal(response.status, 403);
+  }
+});
+
+test("同一オリジンからの記事投稿は保存後に詳細画面へ遷移する", async (t) => {
+  const { cookie } = await login(t);
+  const create = t.mock.method(db.Post, "create", async () => ({ id: 42 }));
+  const body = new FormData();
+  body.set("title", "test");
+  body.set("category_id", "1");
+  body.set("content", "test");
+  const response = await request("/create/post/", {
+    method: "POST",
+    headers: { cookie },
+    body,
+  });
+  assert.equal(create.mock.callCount(), 1);
+  assert.equal(response.status, 302);
+  assert.equal(response.headers.get("location"), "/posts/detail/42");
+});
+
+test("投稿画面のインラインスクリプトにレスポンス固有の CSP nonce を使う", async (t) => {
+  const { cookie, location } = await login(t, "/create/post");
+  assert.equal(location, "/create/post");
+  t.mock.method(db.Category, "findAll", async () => []);
+  const nonces = new Set();
+  for (let i = 0; i < 2; i++) {
+    const response = await request("/create/post", { headers: { cookie } });
+    assert.equal(response.status, 200);
+    assert.equal(response.headers.get("x-powered-by"), null);
+    const csp = response.headers.get("content-security-policy");
+    const nonce = csp.match(/'nonce-([^']+)'/)[1];
+    nonces.add(nonce);
+    const html = await response.text();
+    assert.ok(html.includes('<script nonce="' + nonce + '">'));
+    assert.doesNotMatch(html, /<script>/i);
+  }
+  assert.equal(nonces.size, 2);
+});
+
+test("ログイン後の遷移先が外部 URL ならダッシュボードに戻る", async (t) => {
+  const { location } = await login(t, "https://example.com/");
+  assert.equal(location, "/dashboard");
+});
+
+test("プロフィールの保存失敗時に成功リダイレクトや例外の詳細を返さない", async (t) => {
+  const { cookie } = await login(t);
+  const save = t.mock.fn(async () => {
+    throw new Error("private database error");
+  });
+  t.mock.method(db.User, "findOne", async () => ({ save }));
+  const response = await request("/dashboard/profile", {
+    method: "POST",
+    headers: { cookie },
+    body: new URLSearchParams({ name: "test", email: "new@example.com" }),
+  });
+  assert.equal(save.mock.callCount(), 1);
+  assert.equal(response.status, 500);
+  assert.doesNotMatch(await response.text(), /private database error/);
+});
+
+test("お気に入りを削除した後の件数を返し、対象がなければ 404 を返す", async (t) => {
+  const { cookie } = await login(t);
+  let count = 2;
+  t.mock.method(db.Like, "findOne", async () =>
+    count === 2
+      ? {
+          destroy: async () => {
+            await Promise.resolve();
+            count--;
+          },
+        }
+      : null,
+  );
+  t.mock.method(db.Like, "count", async () => count);
+  const options = { method: "POST", headers: { cookie } };
+  const response = await request("/create/unlike/1", options);
+  assert.deepEqual(await response.json(), { likeCount: 1 });
+  assert.equal((await request("/create/unlike/1", options)).status, 404);
+});
+
+test("画像アップロードのコールバックは数値の ID だけを受け付ける", async (t) => {
+  const { cookie } = await login(t);
+  const options = { method: "POST", headers: { cookie } };
+  const url = "/create/CKEditorUpload?CKEditorFuncNum=";
+  assert.equal((await request(url + "invalid", options)).status, 400);
+  const response = await request(url + "1", options);
+  assert.equal(response.status, 200);
+  const csp = response.headers.get("content-security-policy");
+  const nonce = csp.match(/'nonce-([^']+)'/)[1];
+  const body = await response.text();
+  assert.ok(body.includes('<script nonce="' + nonce + '">'));
+  assert.ok(body.includes("callFunction(1,"));
+});
+
+test("認証 POST の上限を超えても GET と別の認証操作は利用できる", async (t) => {
+  const options = { method: "POST" };
+  for (let i = 0; i < 20; i++) {
+    const response = await request("/register", options);
+    assert.equal(response.status, 200);
+    await response.text();
+  }
+  const limited = await request("/register", options);
+  assert.equal(limited.status, 429);
+  assert.ok(limited.headers.has("retry-after"));
+  assert.equal((await request("/register")).status, 200);
+  await login(t);
+});

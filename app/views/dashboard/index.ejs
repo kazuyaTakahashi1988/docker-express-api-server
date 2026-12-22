@@ -28,7 +28,9 @@ let args = {
     <%- include("./../_inc/load-body-header",{ args, user }) %>
 
     <div class="container mb-4 p-0" style="background: none; box-shadow: none;">
-      <p class="text-right"><a href="/logout/" class="btn btn-secondary text-white px-5 py-2">ログアウトはこちら</a></p>
+      <form method="POST" action="/logout/" class="text-right mb-3">
+        <button type="submit" class="btn btn-secondary text-white px-5 py-2">ログアウトはこちら</button>
+      </form>
       <h3><%= user.name %>のダッシュボード</h3><br>
       <a href="/posts/user/<%= user.id %>"><%= user.name %>の Q & A 一覧</a>
 
@@ -124,7 +126,7 @@ let args = {
     <% /* -------------------------
     ▽ 画像のドラッグ＆ドロップ処理 ▽
     ------------------------------- */%>
-    <script>
+    <script nonce="<%= cspNonce %>">
       const fileArea = document.getElementById("drag-drop-area");
       const fileInput = document.getElementById("fileInput");
 

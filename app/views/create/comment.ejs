@@ -56,7 +56,7 @@ let args = {
     <% /* -------------------------
     ▽ ckeditor ▽
     ------------------------------- */%>
-    <script>
+    <script nonce="<%= cspNonce %>">
       CKEDITOR.replace("comment", {
         filebrowserUploadUrl: "/create/CKEditorUpload",
         filebrowserUploadMethod: "form",

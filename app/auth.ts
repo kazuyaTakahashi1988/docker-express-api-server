@@ -13,14 +13,11 @@ passport.use(
         if (user?.password && bcrypt.compareSync(password, user.password)) {
           return done(null, user); // ログイン成功
         }
-        throw new Error();
-      })
-      .catch(() => {
-        // エラー処理
         return done(null, false, {
           message: "認証情報と一致するレコードがありません。",
         });
-      });
+      })
+      .catch(done);
   }),
 );
 

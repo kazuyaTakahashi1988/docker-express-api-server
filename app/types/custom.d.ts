@@ -10,6 +10,10 @@ declare global {
   }
 
   namespace Express {
+    interface Locals {
+      cspNonce: string;
+    }
+
     interface User {
       id: number | string;
       name?: unknown;
@@ -17,7 +21,7 @@ declare global {
       password?: string;
       image?: unknown;
       rememberToken?: string;
-      save?: () => unknown;
+      save?: () => Promise<unknown>;
     }
   }
 }

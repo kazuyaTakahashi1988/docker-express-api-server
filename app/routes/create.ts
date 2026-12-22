@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { check, validationResult } from "express-validator";
 
+import { csrfProtection } from "../middleware/security";
 import db from "../models";
 import { saveImage, upload } from "./_image-upload";
 import { getUser } from "./get-user";
@@ -8,6 +9,8 @@ import { getUser } from "./get-user";
 import type { Request, Response } from "express";
 
 const router = Router();
+router.use(csrfProtection);
+
 const User = db.User;
 const Post = db.Post;
 const Category = db.Category;
@@ -41,14 +44,13 @@ const replyValidRules = [
 -------------------------------------- */
 
 /* GET 作成ページ */
-router.get("/post", (req, res) => {
-  Category.findAll({ order: [["id", "DESC"]] }).then((result) => {
-    res.render("create/post", {
-      user: req.user,
-      categories: result,
-      errors: "",
-      value: "",
-    });
+router.get("/post", async (req, res) => {
+  const result = await Category.findAll({ order: [["id", "DESC"]] });
+  res.render("create/post", {
+    user: req.user,
+    categories: result,
+    errors: "",
+    value: "",
   });
 });
 
@@ -87,15 +89,14 @@ router.post(
     const saveImageName = await saveImage(req.file, "PostImage", 340);
 
     /* ▽ 記事クリエイト処理 ▽  */
-    Post.create({
+    const result = await Post.create({
       image: saveImageName,
       title: req.body.title,
       content: req.body.content,
       user_id: getUser(req).id,
       category_id: req.body.category_id,
-    }).then((result) => {
-      res.redirect(302, `/posts/detail/${result.id}`);
     });
+    res.redirect(302, `/posts/detail/${result.id}`);
   },
 );
 
@@ -104,18 +105,17 @@ router.post(
 -------------------------------------- */
 
 /* GET 作成ページ */
-router.get("/comment/:id", (req, res) => {
-  Post.findOne({ where: { id: req.params["id"] } }).then((result) => {
-    if (result) {
-      res.render("create/comment", {
-        user: req.user,
-        post: result,
-        errors: "",
-      });
-    } else {
-      res.redirect(302, "/posts/");
-    }
-  });
+router.get("/comment/:id", async (req, res) => {
+  const result = await Post.findOne({ where: { id: req.params["id"] } });
+  if (result) {
+    res.render("create/comment", {
+      user: req.user,
+      post: result,
+      errors: "",
+    });
+  } else {
+    res.redirect(302, "/posts/");
+  }
 });
 
 /* POST 作成処理 */
@@ -140,13 +140,12 @@ router.post(
     }
 
     /* ▽ コメントクリエイト処理 ▽  */
-    Comment.create({
+    const result = await Comment.create({
       post_id: req.params["id"],
       comment: req.body.comment,
       user_id: getUser(req).id,
-    }).then((result) => {
-      res.redirect(302, `/posts/detail/${result.post_id}`);
     });
+    res.redirect(302, `/posts/detail/${result.post_id}`);
   },
 );
 
@@ -155,21 +154,20 @@ router.post(
 -------------------------------------- */
 
 /* GET 作成ページ */
-router.get("/reply/:id", (req, res) => {
-  Comment.findOne({
+router.get("/reply/:id", async (req, res) => {
+  const result = await Comment.findOne({
     where: { id: req.params["id"] },
     include: [{ model: User }],
-  }).then((result) => {
-    if (result) {
-      res.render("create/reply", {
-        user: req.user,
-        comment: result,
-        errors: "",
-      });
-    } else {
-      res.redirect(302, "/posts/");
-    }
   });
+  if (result) {
+    res.render("create/reply", {
+      user: req.user,
+      comment: result,
+      errors: "",
+    });
+  } else {
+    res.redirect(302, "/posts/");
+  }
 });
 
 /* POST 作成処理 */
@@ -195,13 +193,12 @@ router.post(
     }
 
     /* ▽ リプライクリエイト処理 ▽  */
-    Reply.create({
+    await Reply.create({
       comment_id: req.params["id"],
       reply: req.body.reply,
       user_id: getUser(req).id,
-    }).then(() => {
-      res.redirect(302, `/posts/detail/${req.body.post_id}`);
     });
+    res.redirect(302, `/posts/detail/${req.body.post_id}`);
   },
 );
 
@@ -209,44 +206,30 @@ router.post(
     ▽ お気に入り作成 ▽
 -------------------------------------- */
 
+function countLikes(postId: string) {
+  return Like.count({ where: { post_id: postId } });
+}
+
 /* POST お気に入り登録 処理 */
-router.post("/like/:id", (req, res) => {
-  /* ▽ お気に入り登録処理 ▽  */
-  const userId = getUser(req).id;
-  Like.findOrCreate({
-    where: { post_id: req.params["id"], user_id: userId },
-    defaults: { post_id: req.params["id"], user_id: userId },
-  }).then((created) => {
-    if (created) {
-      // データが新規作成された場合
-      Like.findAndCountAll({ where: { post_id: req.params["id"] } }).then(
-        (result) => {
-          return res.json({ likeCount: result.count });
-        },
-      );
-    } else {
-      return res.json({ likeCount: "erroor" });
-    }
+router.post("/like/:id", async (req, res) => {
+  const postId = req.params.id;
+  await Like.findOrCreate({
+    where: { post_id: postId, user_id: getUser(req).id },
   });
+  res.json({ likeCount: await countLikes(postId) });
 });
 
 /* POST お気に入り削除 処理 */
-router.post("/unlike/:id", (req, res) => {
-  /* ▽ お気に入り削除処理 ▽  */
-  Like.findOne({
-    where: { post_id: req.params["id"], user_id: getUser(req).id },
-  })
-    .then(async (resolt) => {
-      await resolt.destroy();
-      Like.findAndCountAll({ where: { post_id: req.params["id"] } }).then(
-        (result) => {
-          return res.json({ likeCount: result.count });
-        },
-      );
-    })
-    .catch(() => {
-      res.status(404).json({ likeCount: "erroor" });
-    });
+router.post("/unlike/:id", async (req, res) => {
+  const postId = req.params.id;
+  const like = await Like.findOne({
+    where: { post_id: postId, user_id: getUser(req).id },
+  });
+  if (!like) {
+    return res.status(404).json({ likeCount: "erroor" });
+  }
+  await like.destroy();
+  res.json({ likeCount: await countLikes(postId) });
 });
 
 /* --------------------------------------
@@ -255,12 +238,15 @@ router.post("/unlike/:id", (req, res) => {
 
 /* POST */
 router.post("/CKEditorUpload", upload.single("upload"), async (req, res) => {
+  const CKEditorFuncNum = req.query.CKEditorFuncNum;
+  if (typeof CKEditorFuncNum !== "string" || !/^\d+$/.test(CKEditorFuncNum)) {
+    return res.sendStatus(400);
+  }
   const saveImageName = await saveImage(req.file, "CKEditorImage");
 
   /* ▽ ckeditor.jsに返却するデータを生成する ▽ */
-  const CKEditorFuncNum = req.query.CKEditorFuncNum;
   const imagePath = `/uploads/${saveImageName}`;
-  const sendText = `<script>window.parent.CKEDITOR.tools.callFunction(${CKEditorFuncNum}, '${imagePath}', 'アップロード成功')</script>`;
+  const sendText = `<script nonce="${res.locals.cspNonce}">window.parent.CKEDITOR.tools.callFunction(${CKEditorFuncNum}, '${imagePath}', 'アップロード成功')</script>`;
 
   /* ▽ HTMLを返す ▽ */
   res.header("Content-Type", "text/html;charset=utf-8");
