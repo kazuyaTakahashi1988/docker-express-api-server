@@ -1,12 +1,16 @@
 import { Router } from "express";
 import { check, validationResult } from "express-validator";
 
-import { csrfProtection } from "../middleware/security";
+import {
+  csrfProtection,
+  editorCsp,
+  editorUploadCsp,
+} from "../middleware/security";
 import db from "../models";
 import { saveImage, upload } from "./_image-upload";
 import { getUser } from "./get-user";
 
-import type { Request, Response } from "express";
+import type { NextFunction, Request, Response } from "express";
 
 const router = Router();
 router.use(csrfProtection);
@@ -17,6 +21,22 @@ const Category = db.Category;
 const Comment = db.Comment;
 const Reply = db.Reply;
 const Like = db.Like;
+
+// 入力エラーで再表示する場合も、エディターを描画するレスポンスだけに適用する。
+function renderEditor(
+  res: Response,
+  next: NextFunction,
+  view: "create/post" | "create/comment",
+  locals: Record<string, unknown>,
+) {
+  res.render(view, locals, (renderError, html) => {
+    if (renderError) return next(renderError);
+    editorCsp(res.req, res, (policyError) => {
+      if (policyError) return next(policyError);
+      res.send(html);
+    });
+  });
+}
 
 /* --------------------------------------
     ▽ バリデーション・ルール ▽
@@ -44,9 +64,9 @@ const replyValidRules = [
 -------------------------------------- */
 
 /* GET 作成ページ */
-router.get("/post", async (req, res) => {
+router.get("/post", async (req, res, next) => {
   const result = await Category.findAll({ order: [["id", "DESC"]] });
-  res.render("create/post", {
+  renderEditor(res, next, "create/post", {
     user: req.user,
     categories: result,
     errors: "",
@@ -66,6 +86,7 @@ router.post(
       { title: string; category_id: string; content: string }
     >,
     res: Response,
+    next: NextFunction,
   ) => {
     /* ▽ バリデーション エラー時 ▽  */
     const errors = validationResult(req);
@@ -78,7 +99,7 @@ router.post(
         category: req.body.category_id,
         content: req.body.content,
       };
-      return res.render("create/post", {
+      return renderEditor(res, next, "create/post", {
         user: req.user,
         categories: categoryResult,
         errors: errors.array(),
@@ -105,10 +126,10 @@ router.post(
 -------------------------------------- */
 
 /* GET 作成ページ */
-router.get("/comment/:id", async (req, res) => {
+router.get("/comment/:id", async (req, res, next) => {
   const result = await Post.findOne({ where: { id: req.params["id"] } });
   if (result) {
-    res.render("create/comment", {
+    renderEditor(res, next, "create/comment", {
       user: req.user,
       post: result,
       errors: "",
@@ -125,6 +146,7 @@ router.post(
   async (
     req: Request<{ id: string }, unknown, { comment: string }>,
     res: Response,
+    next: NextFunction,
   ) => {
     /* ▽ バリデーション エラー時 ▽  */
     const errors = validationResult(req);
@@ -132,7 +154,7 @@ router.post(
       const postResult = await Post.findOne({
         where: { id: req.params["id"] },
       });
-      return res.render("create/comment", {
+      return renderEditor(res, next, "create/comment", {
         user: req.user,
         post: postResult,
         errors: errors.array(),
@@ -237,20 +259,29 @@ router.post("/unlike/:id", async (req, res) => {
 -------------------------------------- */
 
 /* POST */
-router.post("/CKEditorUpload", upload.single("upload"), async (req, res) => {
-  const CKEditorFuncNum = req.query.CKEditorFuncNum;
-  if (typeof CKEditorFuncNum !== "string" || !/^\d+$/.test(CKEditorFuncNum)) {
-    return res.sendStatus(400);
-  }
-  const saveImageName = await saveImage(req.file, "CKEditorImage");
+router.post(
+  "/CKEditorUpload",
+  upload.single("upload"),
+  async (req, res, next) => {
+    const CKEditorFuncNum = req.query.CKEditorFuncNum;
+    if (typeof CKEditorFuncNum !== "string" || !/^\d+$/.test(CKEditorFuncNum)) {
+      return res.sendStatus(400);
+    }
+    const saveImageName = await saveImage(req.file, "CKEditorImage");
 
-  /* ▽ ckeditor.jsに返却するデータを生成する ▽ */
-  const imagePath = `/uploads/${saveImageName}`;
-  const sendText = `<script nonce="${res.locals.cspNonce}">window.parent.CKEDITOR.tools.callFunction(${CKEditorFuncNum}, '${imagePath}', 'アップロード成功')</script>`;
+    /* ▽ ckeditor.jsに返却するデータを生成する ▽ */
+    const imagePath = `/uploads/${saveImageName}`;
+    const sendText = `<script nonce="${res.locals.cspNonce}">window.parent.CKEDITOR.tools.callFunction(${CKEditorFuncNum}, '${imagePath}', 'アップロード成功')</script>`;
 
-  /* ▽ HTMLを返す ▽ */
-  res.header("Content-Type", "text/html;charset=utf-8");
-  res.send(sendText);
-});
+    /* ▽ HTMLを返す ▽ */
+    if (req.get("Sec-Fetch-Dest") === "iframe") {
+      return editorUploadCsp(req, res, (error) => {
+        if (error) return next(error);
+        res.send(sendText);
+      });
+    }
+    res.send(sendText);
+  },
+);
 
 export = router;

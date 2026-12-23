@@ -57,6 +57,9 @@ test("送信元が異なるか確認できない POST を拒否し、同一オ�
   for (const headers of [
     {},
     { origin: "null" },
+    { origin: "null", "sec-fetch-site": "cross-site" },
+    { origin: "null", "sec-fetch-site": "same-site" },
+    { origin: "https://example.org", "sec-fetch-site": "same-origin" },
     { origin: "https://example.org" },
     { origin: baseUrl.replace("http:", "https:") },
     { origin: baseUrl, "sec-fetch-site": "cross-site" },
@@ -75,6 +78,41 @@ test("送信元が異なるか確認できない POST を拒否し、同一オ�
     assert.equal(response.headers.get("location"), "/");
   }
   assert.equal((await request("/logout")).status, 404);
+});
+
+test("認証フォームは同一オリジンに限って送信元を伝える", async () => {
+  for (const path of ["/register", "/login"]) {
+    const page = await request(path);
+    assert.equal(page.status, 200);
+    assertStrictScriptPolicy(page);
+    assert.equal(page.headers.get("referrer-policy"), "same-origin");
+  }
+});
+
+test("Origin が null でも同一オリジンの登録フォームからログインまで完了する", async (t) => {
+  let user;
+  t.mock.method(db.User, "findOrCreate", async ({ defaults }) => {
+    user = { id: 1, ...defaults };
+    return [user, true];
+  });
+  t.mock.method(db.User, "findOne", async () => user);
+  const password = "test-password";
+  const options = {
+    method: "POST",
+    headers: { origin: "null", "sec-fetch-site": "same-origin" },
+    body: new URLSearchParams({
+      name: "Test",
+      email: "user@example.com",
+      password,
+      passwordConfirmation: password,
+    }),
+  };
+  const registration = await request("/register", options);
+  assert.equal(registration.status, 307);
+  assert.equal(registration.headers.get("location"), "/login");
+  const loggedIn = await request("/login", options);
+  assert.equal(loggedIn.status, 302);
+  assert.equal(loggedIn.headers.get("location"), "/dashboard");
 });
 
 test("静的ファイルでセッションを作らず、認証用 Cookie には保護属性を付ける", async () => {
@@ -119,28 +157,70 @@ test("同一オリジンからの記事投稿は保存後に詳細画面へ遷�
     headers: { cookie },
     body,
   });
+  assertStrictScriptPolicy(response);
   assert.equal(create.mock.callCount(), 1);
   assert.equal(response.status, 302);
   assert.equal(response.headers.get("location"), "/posts/detail/42");
 });
 
-test("投稿画面のインラインスクリプトにレスポンス固有の CSP nonce を使う", async (t) => {
+function assertStrictScriptPolicy(response) {
+  const csp = response.headers.get("content-security-policy");
+  assert.match(csp, /script-src-attr 'none'/);
+  assert.doesNotMatch(csp, /script-src[^;]*'unsafe-inline'/);
+  return csp.match(/'nonce-([^']+)'/)[1];
+}
+
+test("CKEditor を表示する投稿・コメント画面と入力エラー時の再表示にだけインライン JS を許可する", async (t) => {
   const { cookie, location } = await login(t, "/create/post");
   assert.equal(location, "/create/post");
   t.mock.method(db.Category, "findAll", async () => []);
+  t.mock.method(db.Post, "findOne", async () => ({ id: 1, title: "test" }));
+  for (const path of ["/create/post/", "/create/comment/1"]) {
+    for (const method of ["GET", "POST"]) {
+      const response = await request(path, {
+        method,
+        headers: { cookie },
+        body:
+          method === "POST"
+            ? new URLSearchParams({ title: '"<test>', content: "<b>text</b>" })
+            : undefined,
+      });
+      assert.equal(response.status, 200);
+      const csp = response.headers.get("content-security-policy");
+      assert.match(csp, /script-src [^;]*'unsafe-inline'/);
+      assert.match(csp, /script-src-attr 'unsafe-inline'/);
+      assert.doesNotMatch(csp, /'nonce-|'unsafe-eval'/);
+      assert.match(csp, /object-src 'none'/);
+      assert.match(csp, /frame-ancestors 'self'/);
+      const html = await response.text();
+      assert.match(html, /CKEDITOR\.replace/);
+      if (path === "/create/post/" && method === "POST") {
+        assert.match(html, /&#34;&lt;test&gt;/);
+        assert.match(html, /&lt;b&gt;text&lt;\/b&gt;/);
+      }
+    }
+  }
+});
+
+test("他の画面ではインラインスクリプトにレスポンス固有の CSP nonce を使う", async (t) => {
+  const { cookie } = await login(t);
+  t.mock.method(db.Comment, "findOne", async () => ({
+    id: 1,
+    post_id: 1,
+    User: { name: "test" },
+  }));
   const nonces = new Set();
-  for (let i = 0; i < 2; i++) {
-    const response = await request("/create/post", { headers: { cookie } });
+  for (const path of ["/dashboard", "/dashboard", "/create/reply/1"]) {
+    const response = await request(path, { headers: { cookie } });
     assert.equal(response.status, 200);
     assert.equal(response.headers.get("x-powered-by"), null);
-    const csp = response.headers.get("content-security-policy");
-    const nonce = csp.match(/'nonce-([^']+)'/)[1];
+    const nonce = assertStrictScriptPolicy(response);
     nonces.add(nonce);
     const html = await response.text();
     assert.ok(html.includes('<script nonce="' + nonce + '">'));
     assert.doesNotMatch(html, /<script>/i);
   }
-  assert.equal(nonces.size, 2);
+  assert.equal(nonces.size, 3);
 });
 
 test("ログイン後の遷移先が外部 URL ならダッシュボードに戻る", async (t) => {
@@ -191,14 +271,24 @@ test("画像アップロードのコールバックは数値の ID だけを受�
   assert.equal((await request(url + "invalid", options)).status, 400);
   const response = await request(url + "1", options);
   assert.equal(response.status, 200);
-  const csp = response.headers.get("content-security-policy");
-  const nonce = csp.match(/'nonce-([^']+)'/)[1];
+  const nonce = assertStrictScriptPolicy(response);
   const body = await response.text();
   assert.ok(body.includes('<script nonce="' + nonce + '">'));
   assert.ok(body.includes("callFunction(1,"));
+
+  const frame = await request(url + "1", {
+    method: "POST",
+    headers: { cookie, "sec-fetch-dest": "iframe" },
+  });
+  assert.equal(frame.status, 200);
+  const policy = frame.headers.get("content-security-policy");
+  assert.match(policy, /script-src 'unsafe-inline';/);
+  assert.match(policy, /script-src-attr 'none'/);
 });
 
 test("認証 POST の上限を超えても GET と別の認証操作は利用できる", async (t) => {
+  // 他の登録テストとレート制限のカウンターを分ける。
+  t.mock.getter(app.request, "ip", () => "192.0.2.1");
   const options = { method: "POST" };
   for (let i = 0; i < 20; i++) {
     const response = await request("/register", options);

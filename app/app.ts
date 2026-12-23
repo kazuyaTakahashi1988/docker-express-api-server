@@ -20,7 +20,11 @@ import logger from "morgan";
 import { MulterError } from "multer";
 
 import passport from "./auth";
-import { createAuthRateLimiter, csrfProtection } from "./middleware/security";
+import {
+  createAuthRateLimiter,
+  cspDirectives,
+  csrfProtection,
+} from "./middleware/security";
 import db from "./models";
 import createRouter from "./routes/create";
 import dashboardRouter from "./routes/dashboard";
@@ -44,12 +48,13 @@ const liveReloadServerId = `${Date.now()}-${process.pid}`;
 // EJS のインラインスクリプトにはレスポンスごとに異なる nonce を渡す。
 app.use(
   helmet({
+    // 同一オリジンのフォーム POST で Origin が null になるのを防ぐ。
+    referrerPolicy: { policy: "same-origin" },
     contentSecurityPolicy: {
       directives: {
+        ...cspDirectives,
         scriptSrc: [
-          "'self'",
-          "https://ajax.googleapis.com",
-          "https://www.googletagmanager.com",
+          ...cspDirectives.scriptSrc,
           (_req, res) => {
             const nonce = crypto.randomBytes(16).toString("base64");
             if (
@@ -62,9 +67,6 @@ app.use(
             return "'nonce-" + nonce + "'";
           },
         ],
-        connectSrc: ["'self'", "https://*.google-analytics.com"],
-        upgradeInsecureRequests:
-          process.env.NODE_ENV === "production" ? [] : null,
       },
     },
   }),
