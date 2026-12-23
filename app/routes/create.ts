@@ -1,26 +1,23 @@
 import { Router } from "express";
 import { check, validationResult } from "express-validator";
 
+import { saveImage, upload } from "./_image-upload";
+import { getUser } from "./get-user";
 import {
   csrfProtection,
   editorCsp,
   editorUploadCsp,
 } from "../middleware/security";
-import db from "../models";
-import { saveImage, upload } from "./_image-upload";
-import { getUser } from "./get-user";
+import * as Category from "../models/category";
+import * as Comment from "../models/comment";
+import * as Like from "../models/like";
+import * as Post from "../models/post";
+import * as Reply from "../models/reply";
 
 import type { NextFunction, Request, Response } from "express";
 
 const router = Router();
 router.use(csrfProtection);
-
-const User = db.User;
-const Post = db.Post;
-const Category = db.Category;
-const Comment = db.Comment;
-const Reply = db.Reply;
-const Like = db.Like;
 
 // 入力エラーで再表示する場合も、エディターを描画するレスポンスだけに適用する。
 function renderEditor(
@@ -65,7 +62,7 @@ const replyValidRules = [
 
 /* GET 作成ページ */
 router.get("/post", async (req, res, next) => {
-  const result = await Category.findAll({ order: [["id", "DESC"]] });
+  const result = await Category.findAll();
   renderEditor(res, next, "create/post", {
     user: req.user,
     categories: result,
@@ -91,9 +88,7 @@ router.post(
     /* ▽ バリデーション エラー時 ▽  */
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
-      const categoryResult = await Category.findAll({
-        order: [["id", "DESC"]],
-      });
+      const categoryResult = await Category.findAll();
       const value = {
         title: req.body.title,
         category: req.body.category_id,
@@ -110,14 +105,14 @@ router.post(
     const saveImageName = await saveImage(req.file, "PostImage", 340);
 
     /* ▽ 記事クリエイト処理 ▽  */
-    const result = await Post.create({
+    const postId = await Post.create({
       image: saveImageName,
       title: req.body.title,
       content: req.body.content,
       user_id: getUser(req).id,
       category_id: req.body.category_id,
     });
-    res.redirect(302, `/posts/detail/${result.id}`);
+    res.redirect(302, `/posts/detail/${postId}`);
   },
 );
 
@@ -127,7 +122,7 @@ router.post(
 
 /* GET 作成ページ */
 router.get("/comment/:id", async (req, res, next) => {
-  const result = await Post.findOne({ where: { id: req.params["id"] } });
+  const result = await Post.findById(req.params.id);
   if (result) {
     renderEditor(res, next, "create/comment", {
       user: req.user,
@@ -151,9 +146,7 @@ router.post(
     /* ▽ バリデーション エラー時 ▽  */
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
-      const postResult = await Post.findOne({
-        where: { id: req.params["id"] },
-      });
+      const postResult = await Post.findById(req.params.id);
       return renderEditor(res, next, "create/comment", {
         user: req.user,
         post: postResult,
@@ -162,12 +155,12 @@ router.post(
     }
 
     /* ▽ コメントクリエイト処理 ▽  */
-    const result = await Comment.create({
+    await Comment.create({
       post_id: req.params["id"],
       comment: req.body.comment,
       user_id: getUser(req).id,
     });
-    res.redirect(302, `/posts/detail/${result.post_id}`);
+    res.redirect(302, `/posts/detail/${req.params.id}`);
   },
 );
 
@@ -177,10 +170,7 @@ router.post(
 
 /* GET 作成ページ */
 router.get("/reply/:id", async (req, res) => {
-  const result = await Comment.findOne({
-    where: { id: req.params["id"] },
-    include: [{ model: User }],
-  });
+  const result = await Comment.findById(req.params.id);
   if (result) {
     res.render("create/reply", {
       user: req.user,
@@ -203,10 +193,7 @@ router.post(
     /* ▽ バリデーション エラー時 ▽  */
     const errors = validationResult(req);
     if (!errors.isEmpty()) {
-      const commentResult = await Comment.findOne({
-        where: { id: req.params["id"] },
-        include: [{ model: User }],
-      });
+      const commentResult = await Comment.findById(req.params.id);
       return res.render("create/reply", {
         user: req.user,
         comment: commentResult,
@@ -228,30 +215,21 @@ router.post(
     ▽ お気に入り作成 ▽
 -------------------------------------- */
 
-function countLikes(postId: string) {
-  return Like.count({ where: { post_id: postId } });
-}
-
 /* POST お気に入り登録 処理 */
 router.post("/like/:id", async (req, res) => {
   const postId = req.params.id;
-  await Like.findOrCreate({
-    where: { post_id: postId, user_id: getUser(req).id },
-  });
-  res.json({ likeCount: await countLikes(postId) });
+  await Like.add(postId, getUser(req).id);
+  res.json({ likeCount: await Like.count(postId) });
 });
 
 /* POST お気に入り削除 処理 */
 router.post("/unlike/:id", async (req, res) => {
   const postId = req.params.id;
-  const like = await Like.findOne({
-    where: { post_id: postId, user_id: getUser(req).id },
-  });
-  if (!like) {
+  const removed = await Like.remove(postId, getUser(req).id);
+  if (!removed) {
     return res.status(404).json({ likeCount: "erroor" });
   }
-  await like.destroy();
-  res.json({ likeCount: await countLikes(postId) });
+  res.json({ likeCount: await Like.count(postId) });
 });
 
 /* --------------------------------------

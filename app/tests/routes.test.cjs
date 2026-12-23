@@ -9,7 +9,12 @@ const bcrypt = require("bcryptjs");
 process.env.NODE_ENV = "test";
 process.env.LIVE_RELOAD = "false";
 const app = require("../dist/app");
-const db = require("../dist/models").default;
+const { pool } = require("../dist/models");
+const User = require("../dist/models/user");
+const Post = require("../dist/models/post");
+const Category = require("../dist/models/category");
+const Comment = require("../dist/models/comment");
+const Like = require("../dist/models/like");
 
 let server;
 let baseUrl;
@@ -20,7 +25,7 @@ before(async () => {
 });
 after(async () => {
   await new Promise((resolve) => server.close(resolve));
-  await db.sequelize.close();
+  await pool.end();
 });
 
 function request(path, options = {}, headers = { origin: baseUrl }) {
@@ -34,7 +39,7 @@ function request(path, options = {}, headers = { origin: baseUrl }) {
 
 async function login(t, afterAuthPath = "/dashboard") {
   const password = "test-password";
-  t.mock.method(db.User, "findOne", async () => ({
+  t.mock.method(User, "findByEmail", async () => ({
     id: 1,
     password: bcrypt.hashSync(password, 4),
   }));
@@ -91,11 +96,10 @@ test("認証フォームは同一オリジンに限って送信元を伝える",
 
 test("Origin が null でも同一オリジンの登録フォームからログインまで完了する", async (t) => {
   let user;
-  t.mock.method(db.User, "findOrCreate", async ({ defaults }) => {
-    user = { id: 1, ...defaults };
-    return [user, true];
+  t.mock.method(User, "register", async (name, email, password) => {
+    user = { id: 1, name, email, password };
   });
-  t.mock.method(db.User, "findOne", async () => user);
+  t.mock.method(User, "findByEmail", async () => user);
   const password = "test-password";
   const options = {
     method: "POST",
@@ -147,7 +151,7 @@ test("認証、投稿、プロフィールの各処理で外部からの POST �
 
 test("同一オリジンからの記事投稿は保存後に詳細画面へ遷移する", async (t) => {
   const { cookie } = await login(t);
-  const create = t.mock.method(db.Post, "create", async () => ({ id: 42 }));
+  const create = t.mock.method(Post, "create", async () => 42);
   const body = new FormData();
   body.set("title", "test");
   body.set("category_id", "1");
@@ -173,8 +177,8 @@ function assertStrictScriptPolicy(response) {
 test("CKEditor を表示する投稿・コメント画面と入力エラー時の再表示にだけインライン JS を許可する", async (t) => {
   const { cookie, location } = await login(t, "/create/post");
   assert.equal(location, "/create/post");
-  t.mock.method(db.Category, "findAll", async () => []);
-  t.mock.method(db.Post, "findOne", async () => ({ id: 1, title: "test" }));
+  t.mock.method(Category, "findAll", async () => []);
+  t.mock.method(Post, "findById", async () => ({ id: 1, title: "test" }));
   for (const path of ["/create/post/", "/create/comment/1"]) {
     for (const method of ["GET", "POST"]) {
       const response = await request(path, {
@@ -204,7 +208,7 @@ test("CKEditor を表示する投稿・コメント画面と入力エラー時�
 
 test("他の画面ではインラインスクリプトにレスポンス固有の CSP nonce を使う", async (t) => {
   const { cookie } = await login(t);
-  t.mock.method(db.Comment, "findOne", async () => ({
+  t.mock.method(Comment, "findById", async () => ({
     id: 1,
     post_id: 1,
     User: { name: "test" },
@@ -230,10 +234,9 @@ test("ログイン後の遷移先が外部 URL ならダッシュボードに戻
 
 test("プロフィールの保存失敗時に成功リダイレクトや例外の詳細を返さない", async (t) => {
   const { cookie } = await login(t);
-  const save = t.mock.fn(async () => {
+  const save = t.mock.method(User, "updateProfile", async () => {
     throw new Error("private database error");
   });
-  t.mock.method(db.User, "findOne", async () => ({ save }));
   const response = await request("/dashboard/profile", {
     method: "POST",
     headers: { cookie },
@@ -247,17 +250,12 @@ test("プロフィールの保存失敗時に成功リダイレクトや例外�
 test("お気に入りを削除した後の件数を返し、対象がなければ 404 を返す", async (t) => {
   const { cookie } = await login(t);
   let count = 2;
-  t.mock.method(db.Like, "findOne", async () =>
-    count === 2
-      ? {
-          destroy: async () => {
-            await Promise.resolve();
-            count--;
-          },
-        }
-      : null,
-  );
-  t.mock.method(db.Like, "count", async () => count);
+  t.mock.method(Like, "remove", async () => {
+    if (count !== 2) return false;
+    count--;
+    return true;
+  });
+  t.mock.method(Like, "count", async () => count);
   const options = { method: "POST", headers: { cookie } };
   const response = await request("/create/unlike/1", options);
   assert.deepEqual(await response.json(), { likeCount: 1 });

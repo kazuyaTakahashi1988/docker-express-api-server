@@ -41,11 +41,11 @@ let args = {
         </div>
 
         <% if(!user){ %>
-          <p class="text-left text-primary"><b>Like：<%- post.Likes.length %></b></p>
+          <p class="text-left text-primary"><b>Like：<%- post.likeCount %></b></p>
         <% } else { %>
           <div id="likeBtnArea" class="<%- judge && "likeOn" %>">
-            <button type="button" class="btn btn-secondary py-0 px-1" data-url="/create/like/<%= post.id %>" id="like"><small class="text-white"><b>Like：<span class="likeCount"><%- post.Likes.length %></span></b></small></button>
-            <button type="button" class="btn btn-warning py-0 px-1" data-url="/create/unlike/<%= post.id %>" id="unLike"><small class="text-dark"><b>Like：<span class="likeCount"><%= post.Likes.length %></span></b></small></button>
+            <button type="button" class="btn btn-secondary py-0 px-1" data-url="/create/like/<%= post.id %>" id="like"><small class="text-white"><b>Like：<span class="likeCount"><%- post.likeCount %></span></b></small></button>
+            <button type="button" class="btn btn-warning py-0 px-1" data-url="/create/unlike/<%= post.id %>" id="unLike"><small class="text-dark"><b>Like：<span class="likeCount"><%= post.likeCount %></span></b></small></button>
           </div>
         <% }  %><br>
         <p class="text-left mb-2">

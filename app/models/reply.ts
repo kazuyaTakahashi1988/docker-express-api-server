@@ -1,31 +1,32 @@
-"use strict";
-import { Model } from "sequelize";
+import { execute, select } from "./index";
 
-import type {
-  ModelStatic,
-  Sequelize,
-  DataTypes as SequelizeTypes,
-} from "sequelize";
-
-export = (sequelize: Sequelize, DataTypes: typeof SequelizeTypes) => {
-  class Reply extends Model {
-    /**
-     * Helper method for defining associations.
-     * This method is not a part of Sequelize lifecycle.
-     * The `models/index` file will call this method automatically.
-     */
-    static associate(models: Record<string, ModelStatic<Model>>) {
-      // define association here
-      Reply.belongsTo(models.User, { foreignKey: "user_id", targetKey: "id" });
-    }
-  }
-  Reply.init(
-    {
-      user_id: DataTypes.INTEGER,
-      comment_id: DataTypes.INTEGER,
-      reply: DataTypes.TEXT,
-    },
-    { sequelize, modelName: "Reply" },
-  );
-  return Reply;
+type Reply = {
+  comment_id: number;
+  reply: string;
+  createdAt: Date;
+  User: { id: number; name: string };
 };
+
+export function forComments(ids: number[]) {
+  if (!ids.length) return Promise.resolve([]);
+  const placeholders = ids.map(() => "?").join(", ");
+  return select<Reply>(
+    `SELECT r.comment_id, r.reply, r.createdAt,
+            JSON_OBJECT('id', u.id, 'name', u.name) AS User
+     FROM Replies r JOIN Users u ON u.id = r.user_id
+     WHERE r.comment_id IN (${placeholders}) ORDER BY r.id`,
+    ids,
+  );
+}
+
+export function create(data: {
+  comment_id: string;
+  reply: string;
+  user_id: number;
+}) {
+  return execute(
+    `INSERT INTO Replies (comment_id, reply, user_id, createdAt, updatedAt)
+     VALUES (?, ?, ?, NOW(), NOW())`,
+    [data.comment_id, data.reply, data.user_id],
+  );
+}

@@ -25,14 +25,13 @@ import {
   cspDirectives,
   csrfProtection,
 } from "./middleware/security";
-import db from "./models";
+import * as User from "./models/user";
 import createRouter from "./routes/create";
 import dashboardRouter from "./routes/dashboard";
 import indexRouter from "./routes/index";
 import likesRouter from "./routes/likes";
 import postsRouter from "./routes/posts";
 
-const User = db.User;
 const app = express();
 app.disable("x-powered-by");
 const isLiveReloadEnabled = process.env.LIVE_RELOAD === "true";
@@ -255,7 +254,7 @@ const autoAuthMW: express.RequestHandler = async (req, res, next) => {
   }
 
   const [rememberToken, hash] = cookie.split("|");
-  const users = await User.findAll({ where: { rememberToken } });
+  const users = await User.findByRememberToken(rememberToken);
   for (const user of users) {
     const verifyingHash = crypto
       .createHmac("sha256", APP_KEY)
@@ -361,14 +360,11 @@ app.post(
     const email = req.body.email;
     const password = req.body.password;
     // ユーザーデータを登録
-    await User.findOrCreate({
-      where: { email: email },
-      defaults: {
-        name: name,
-        email: email,
-        password: bcrypt.hashSync(password, bcrypt.genSaltSync(8)),
-      },
-    });
+    await User.register(
+      name,
+      email,
+      bcrypt.hashSync(password, bcrypt.genSaltSync(8)),
+    );
     res.redirect(307, "/login");
   },
 );
@@ -402,7 +398,7 @@ app.post(
       return next();
     }
     const user = req.user;
-    if (!user?.save) {
+    if (!user) {
       return next(createError(401));
     }
     const rememberToken = crypto.randomBytes(20).toString("hex"); // ランダムな文字列
@@ -410,8 +406,7 @@ app.post(
       .createHmac("sha256", APP_KEY)
       .update(user.id + "-" + rememberToken)
       .digest("hex");
-    user.rememberToken = rememberToken;
-    await user.save();
+    await User.updateRememberToken(user.id, rememberToken);
     res.cookie("remember_me", rememberToken + "|" + hash, {
       ...cookieOptions,
       path: "/",

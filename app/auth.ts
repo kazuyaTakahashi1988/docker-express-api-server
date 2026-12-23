@@ -2,13 +2,11 @@ import bcrypt from "bcryptjs";
 import passport from "passport";
 import { Strategy as LocalStrategy } from "passport-local";
 
-import db from "./models";
-
-const User = db.User;
+import * as User from "./models/user";
 
 passport.use(
   new LocalStrategy({ usernameField: "email" }, (email, password, done) => {
-    User.findOne({ where: { email: email } })
+    User.findByEmail(email)
       .then((user) => {
         if (user?.password && bcrypt.compareSync(password, user.password)) {
           return done(null, user); // ログイン成功

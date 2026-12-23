@@ -9,9 +9,9 @@
     "build:dev": "tsc",
     "copy:assets": "node ./scripts/copy-assets.cjs",
     "typecheck": "tsc --noEmit",
-    "migrate": "npm run build && sequelize-cli --config dist/config/config.js db:migrate",
-    "seed": "npm run build && sequelize-cli --config dist/config/config.js db:seed:all",
-    "db:reset": "npm run build && sequelize-cli --config dist/config/config.js db:seed:undo:all && sequelize-cli --config dist/config/config.js db:migrate:undo:all && sequelize-cli --config dist/config/config.js db:migrate && sequelize-cli --config dist/config/config.js db:seed:all",
+    "migrate": "npm run build:dev && node scripts/db.cjs migrate",
+    "seed": "npm run build:dev && node scripts/db.cjs seed",
+    "db:reset": "npm run build:dev && node scripts/db.cjs reset",
     "test:routes": "npm run build && node --test tests/routes.test.cjs",
     "test:seed": "npm run build && node --test tests/seed.test.cjs",
     "audit": "npm audit",
@@ -38,8 +38,6 @@
     "nodemailer": "^7.0.13",
     "passport": "^0.7.0",
     "passport-local": "^1.0.0",
-    "sequelize": "^6.37.8",
-    "sequelize-cli": "^6.6.3",
     "sharp": "^0.34.5"
   },
   "devDependencies": {

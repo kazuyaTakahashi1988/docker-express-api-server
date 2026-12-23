@@ -1,22 +1,17 @@
-"use strict";
-import { Model } from "sequelize";
+import { select } from "./index";
 
-import type { Sequelize, DataTypes as SequelizeTypes } from "sequelize";
+type Category = { id: number; category_name: string };
 
-export = (sequelize: Sequelize, DataTypes: typeof SequelizeTypes) => {
-  class Category extends Model {
-    /**
-     * Helper method for defining associations.
-     * This method is not a part of Sequelize lifecycle.
-     * The `models/index` file will call this method automatically.
-     */
-    static associate(_models) {
-      // define association here
-    }
-  }
-  Category.init(
-    { category_name: DataTypes.STRING },
-    { sequelize, modelName: "Category" },
+export function findAll() {
+  return select<Category>(
+    "SELECT id, category_name FROM Categories ORDER BY id DESC",
   );
-  return Category;
-};
+}
+
+export async function findById(id: string) {
+  const rows = await select<Category>(
+    "SELECT id, category_name FROM Categories WHERE id = ?",
+    [id],
+  );
+  return rows.at(0);
+}

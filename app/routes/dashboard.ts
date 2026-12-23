@@ -3,20 +3,18 @@ import { Router } from "express";
 import { check, validationResult } from "express-validator";
 import createError from "http-errors";
 
-import { createAuthRateLimiter, csrfProtection } from "../middleware/security";
-import db from "../models";
 import { saveImage, upload } from "./_image-upload";
 import { getUser } from "./get-user";
+import { createAuthRateLimiter, csrfProtection } from "../middleware/security";
+import * as User from "../models/user";
 
 import type { Request, Response } from "express";
 
 const router = Router();
 router.use(csrfProtection);
 
-const User = db.User;
-
 async function findUser(id: Express.User["id"]) {
-  const user = await User.findOne({ where: { id } });
+  const user = await User.findById(id);
   if (!user) throw createError(404);
   return user;
 }
@@ -103,14 +101,17 @@ router.post(
     const saveImageName = await saveImage(req.file, "UserImage", 80);
 
     const user = getUser(req);
-    const result = await findUser(user.id);
-    result.name = req.body.name;
-    result.email = req.body.email;
-    if (saveImageName) result.image = saveImageName;
-    await result.save();
-    user.name = result.name;
-    user.email = result.email;
-    user.image = result.image;
+    const { name, email } = req.body;
+    const result = await User.updateProfile(
+      user.id,
+      name,
+      email,
+      saveImageName,
+    );
+    if (!result.affectedRows) throw createError(404);
+    user.name = name;
+    user.email = email;
+    if (saveImageName) user.image = saveImageName;
     return res.redirect(302, "/dashboard");
   },
 );
@@ -139,12 +140,12 @@ router.post(
       result.password &&
       bcrypt.compareSync(req.body.currentpassword, result.password)
     ) {
-      result.password = bcrypt.hashSync(
+      const password = bcrypt.hashSync(
         req.body.password,
         bcrypt.genSaltSync(8),
       );
-      await result.save();
-      user.password = result.password;
+      await User.updatePassword(user.id, password);
+      user.password = password;
     }
     return res.redirect(302, "/dashboard");
   },
@@ -152,8 +153,8 @@ router.post(
 
 /* post アカウントを削除 */
 router.post("/deleat", async (req, res) => {
-  const user = await findUser(getUser(req).id);
-  await user.destroy();
+  const result = await User.remove(getUser(req).id);
+  if (!result.affectedRows) throw createError(404);
   if (req.session.passport) {
     req.session.passport.user = undefined;
   }

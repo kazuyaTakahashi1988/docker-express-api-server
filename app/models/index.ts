@@ -1,80 +1,34 @@
-"use strict";
+import { createPool } from "mysql2";
 
-import * as fs from "fs";
-import { createRequire } from "module";
-import * as path from "path";
+import config from "../config/config";
 
-import { DataTypes, Sequelize } from "sequelize";
+import type { ResultSetHeader, RowDataPacket } from "mysql2";
 
-import configSet from "../config/config";
+const options = config[process.env.NODE_ENV || "development"];
+if (!options) throw new Error("Unknown NODE_ENV");
 
-const basename = path.basename(__filename);
-const env = process.env.NODE_ENV || "development";
-const config = configSet[env];
-const requireModel = createRequire(__filename);
-type LoadedModel = {
-  name: string;
-  associate?: (models: Record<string, LoadedModel>) => void;
-  findAll: (...args: unknown[]) => Promise<ModelRecord[]>;
-  findOne: (...args: unknown[]) => Promise<ModelRecord | null>;
-  count: (...args: unknown[]) => Promise<number>;
-  findAndCountAll: (
-    ...args: unknown[]
-  ) => Promise<{ rows: ModelRecord[]; count: number }>;
-  create: (...args: unknown[]) => Promise<ModelRecord>;
-  findOrCreate: (...args: unknown[]) => Promise<[ModelRecord, boolean]>;
-  [key: string]: unknown;
-};
-type ModelRecord = {
-  id: string | number;
-  name?: unknown;
-  email?: unknown;
-  password?: string;
-  image?: unknown;
-  rememberToken?: string;
-  category_name?: unknown;
-  post_id?: string | number;
-  Post?: ModelRecord;
-  save: () => Promise<unknown>;
-  destroy: () => Promise<unknown>;
-  [key: string]: unknown;
-};
-const db: Record<string, LoadedModel> = {};
-
-let sequelize;
-if (config.use_env_variable) {
-  const uri = process.env[config.use_env_variable];
-  if (!uri) {
-    throw new Error(`Missing environment variable: ${config.use_env_variable}`);
-  }
-  sequelize = new Sequelize(uri, config);
-} else {
-  sequelize = new Sequelize(
-    config.database,
-    config.username,
-    config.password,
-    config,
-  );
-}
-
-fs.readdirSync(__dirname)
-  .filter((file: string) => {
-    return (
-      file.indexOf(".") !== 0 && file !== basename && file.slice(-3) === ".js"
-    );
-  })
-  .forEach((file: string) => {
-    const model: LoadedModel = requireModel(path.join(__dirname, file))(
-      sequelize,
-      DataTypes,
-    );
-    db[model.name] = model;
-  });
-
-Object.keys(db).forEach((modelName: string) => {
-  if (db[modelName].associate) {
-    db[modelName].associate(db);
-  }
+const connections = createPool(options);
+connections.on("connection", (connection) => {
+  // NOW() と mysql2 が読み書きする DATETIME のタイムゾーンを揃える。
+  connection.query("SET time_zone = ?", [options.timezone]);
 });
 
-export default Object.assign(db, { sequelize, Sequelize });
+export const pool = connections.promise();
+
+// mysql2 は number を DOUBLE で送るため、LIMIT / OFFSET は各 SQL で文字列として渡す。
+type Params = (string | number | null)[];
+
+export async function select<T>(
+  sql: string,
+  params: Params = [],
+): Promise<T[]> {
+  if (process.env.DB_LOGGING === "true") console.info(sql);
+  const [rows] = await pool.execute<(RowDataPacket & T)[]>(sql, params);
+  return rows;
+}
+
+export async function execute(sql: string, params: Params) {
+  if (process.env.DB_LOGGING === "true") console.info(sql);
+  const [result] = await pool.execute<ResultSetHeader>(sql, params);
+  return result;
+}
