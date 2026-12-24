@@ -5,9 +5,8 @@
   "scripts": {
     "start": "node ./dist/bin/www.js",
     "dev": "nodemon",
-    "build": "tsc && npm run copy:assets",
+    "build": "tsc",
     "build:dev": "tsc",
-    "copy:assets": "node ./scripts/copy-assets.cjs",
     "typecheck": "tsc --noEmit",
     "migrate": "npm run build:dev && node scripts/db.cjs migrate",
     "seed": "npm run build:dev && node scripts/db.cjs seed",
@@ -22,10 +21,8 @@
   },
   "dependencies": {
     "bcryptjs": "^3.0.2",
-    "connect-flash": "^0.1.1",
     "cookie-parser": "^1.4.7",
     "debug": "^4.4.3",
-    "ejs": "^3.1.10",
     "express": "^5.1.0",
     "express-rate-limit": "^8.7.6",
     "express-session": "^1.18.2",
@@ -35,13 +32,11 @@
     "morgan": "^1.10.1",
     "multer": "^2.0.2",
     "mysql2": "^3.22.3",
-    "nodemailer": "^7.0.13",
     "passport": "^0.7.0",
     "passport-local": "^1.0.0",
     "sharp": "^0.34.5"
   },
   "devDependencies": {
-    "@types/connect-flash": "^0.0.40",
     "@types/cookie-parser": "^1.4.10",
     "@types/express": "^5.0.6",
     "@types/express-session": "^1.19.0",

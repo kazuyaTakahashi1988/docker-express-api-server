@@ -1,6 +1,7 @@
 import { execute, select } from "./index";
 
 type Reply = {
+  id: number;
   comment_id: number;
   reply: string;
   createdAt: Date;
@@ -11,7 +12,7 @@ export function forComments(ids: number[]) {
   if (!ids.length) return Promise.resolve([]);
   const placeholders = ids.map(() => "?").join(", ");
   return select<Reply>(
-    `SELECT r.comment_id, r.reply, r.createdAt,
+    `SELECT r.id, r.comment_id, r.reply, r.createdAt,
             JSON_OBJECT('id', u.id, 'name', u.name) AS User
      FROM Replies r JOIN Users u ON u.id = r.user_id
      WHERE r.comment_id IN (${placeholders}) ORDER BY r.id`,

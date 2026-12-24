@@ -143,115 +143,135 @@ async function testApp(t) {
   });
   const origin = "http://127.0.0.1:" + server.address().port;
   let cookie = "";
-  async function request(path, status, form) {
-    const response = await fetch(origin + path, {
-      method: form ? "POST" : "GET",
-      body: form && new URLSearchParams(form),
+  async function request(path, status = 200, method = "GET", input) {
+    const response = await fetch(origin + "/api/v1" + path, {
+      method,
+      body: input && JSON.stringify(input),
       redirect: "manual",
-      headers: { origin, cookie },
+      headers: { origin, cookie, "content-type": "application/json" },
       signal: AbortSignal.timeout(5000),
     });
     assert.equal(response.status, status, path);
-    return response;
+    assert.match(response.headers.get("content-type"), /^application\/json/);
+    const json = await response.json();
+    if (status >= 400) assert.ok(json.error.code);
+    return { ...json, cookies: response.headers.getSetCookie() };
   }
 
-  async function page(path) {
-    const response = await request(path, 200);
-    return response.text();
+  function getCookie(result, name = "connect.sid") {
+    return result.cookies.find((c) => c.startsWith(name + "=")).split(";")[0];
   }
 
-  assert.match(await page("/"), /海外に長く住んで/);
-  assert.match(await page("/posts?page=2"), /メーカ製PC/);
-  await request("/posts/detail/1", 200);
-  // 同一メールの再登録ではシード済みのパスワードを上書きしない。
-  for (const email of ["new@example.com", "taro@example.com"]) {
-    await request("/register", 307, {
-      name: "新規",
-      email,
-      password: "test-password",
-      passwordConfirmation: "test-password",
-    });
-  }
-  const login = await request("/login", 302, {
+  const posts = await request("/posts");
+  assert.deepEqual(posts.meta, {
+    page: 1,
+    perPage: 6,
+    total: 11,
+    totalPages: 2,
+  });
+  assert.ok(posts.data.some((p) => p.title.includes("海外に長く住んで")));
+  assert.ok(
+    (await request("/posts?page=2")).data.some((p) =>
+      p.title.includes("メーカ製PC"),
+    ),
+  );
+  assert.equal((await request("/categories")).data.length, 13);
+  const account = {
+    name: "新規",
+    email: "new@example.com",
+    password: "test-password",
+    passwordConfirmation: "test-password",
+  };
+  const registration = await request("/auth/register", 201, "POST", account);
+  cookie = getCookie(registration);
+  assert.equal((await request("/me")).data.name, account.name);
+  await request("/auth/logout", 200, "POST");
+  await request("/me", 401);
+  cookie = "";
+  await request("/auth/register", 409, "POST", {
+    ...account,
+    email: "taro@example.com",
+  });
+  const login = await request("/auth/login", 200, "POST", {
     email: "taro@example.com",
     password: "secretsecret",
-    remember: "on",
+    remember: true,
   });
-  cookie = login.headers
-    .getSetCookie()
-    .find((c) => c.startsWith("remember_me="))
-    .split(";")[0];
-  const dashboard = await request("/dashboard", 200);
-  cookie = dashboard.headers
-    .getSetCookie()
-    .find((c) => c.startsWith("connect.sid="))
-    .split(";")[0];
+  cookie = getCookie(login, "remember_me");
+  const me = await request("/me");
+  assert.equal(me.data.email, "taro@example.com");
+  assert.equal(me.data.password, undefined);
+  cookie = getCookie(me);
 
-  await request("/create/post", 200);
-  const created = await request("/create/post", 302, {
+  const post = {
     title: "SQL テスト",
     content: "It's a test 🐬",
-    category_id: "1",
-  });
-  const detail = created.headers.get("location");
-  const id = detail.split("/").pop();
-  for (const url of [
-    "/posts/user/1",
-    "/posts/category/1",
-    "/create/comment/" + id,
-  ]) {
-    assert.match(await page(url), /SQL テスト/);
+    category_id: 1,
+    user_id: 2,
+  };
+  const created = await request("/posts", 201, "POST", post);
+  const path = "/posts/" + created.data.id;
+  for (const filter of ["userId=1", "categoryId=1"]) {
+    assert.equal((await request("/posts?" + filter)).data[0].title, post.title);
   }
+  let commentId;
   for (let i = 1; i <= 7; i++) {
-    await request("/create/comment/" + id, 302, {
+    const comment = await request(path + "/comments", 201, "POST", {
       comment: "コメント番号" + i,
     });
+    commentId = comment.data.id;
   }
-  await request("/create/reply/7", 200);
   for (const reply of ["返信Ａ", "返信Ｂ"]) {
-    await request("/create/reply/7", 302, { post_id: id, reply });
+    await request("/comments/" + commentId + "/replies", 201, "POST", {
+      reply,
+    });
   }
-  for (let i = 0; i < 2; i++) {
-    const like = await request("/create/like/" + id, 200, {});
-    assert.deepEqual(await like.json(), { likeCount: 1 });
-  }
-  assert.match(await page("/likes"), /SQL テスト/);
-  const html = await page(detail);
-  assert.match(html, /It's a test 🐬/);
-  assert.match(html, /likeOn/);
-  assert.match(html, /返信Ａ[\s\S]*返信Ｂ/);
-  assert.match(html, /コメント番号2/);
-  assert.doesNotMatch(html, /コメント番号1/);
-  assert.match(await page(detail + "?page=2"), /コメント番号1/);
-  const unlike = await request("/create/unlike/" + id, 200, {});
-  assert.deepEqual(await unlike.json(), { likeCount: 0 });
+  const comments = await request(path + "/comments");
+  assert.equal(comments.meta.total, 7);
+  assert.equal(comments.data.length, 6);
+  assert.deepEqual(
+    comments.data[0].replies.map((r) => r.reply),
+    ["返信Ａ", "返信Ｂ"],
+  );
+  assert.equal(
+    (await request(path + "/comments?page=2")).data[0].comment,
+    "コメント番号1",
+  );
 
-  await request("/dashboard/profile", 302, {
-    name: "変更後",
-    email: "edited@example.com",
-  });
-  await request("/dashboard/password", 302, {
+  for (let i = 0; i < 2; i++) {
+    const like = await request(path + "/like", 200, "PUT");
+    assert.deepEqual(like.data, { likeCount: 1, liked: true });
+  }
+  assert.equal((await request("/me/likes")).data[0].title, post.title);
+  const detail = await request(path);
+  assert.equal(detail.data.content, post.content);
+  assert.equal(detail.data.author.id, me.data.id);
+  assert.equal(detail.data.liked, true);
+  const unlike = await request(path + "/like", 200, "DELETE");
+  assert.deepEqual(unlike.data, { likeCount: 0, liked: false });
+  await request(path + "/like", 404, "DELETE");
+
+  const profile = { name: "変更後", email: "edited@example.com" };
+  await request("/me", 200, "PATCH", profile);
+  await request("/me/password", 200, "PATCH", {
     currentpassword: "secretsecret",
     password: "new-password",
     passwordConfirmation: "new-password",
   });
-  await request("/logout", 302, {});
+  await request("/auth/logout", 200, "POST");
+  cookie = getCookie(login, "remember_me");
+  await request("/me", 401);
   cookie = "";
-  const updated = await request("/login", 302, {
-    email: "edited@example.com",
+  const updated = await request("/auth/login", 200, "POST", {
+    email: profile.email,
     password: "new-password",
   });
-  assert.equal(updated.headers.get("location"), "/dashboard");
-  cookie = updated.headers
-    .getSetCookie()
-    .find((c) => c.startsWith("connect.sid="))
-    .split(";")[0];
-  assert.match(await page("/dashboard"), /変更後/);
-  await request("/dashboard/deleat", 302, {});
-  await request(detail, 404);
-  const registered = await request("/login", 302, {
-    email: "new@example.com",
-    password: "test-password",
+  cookie = getCookie(updated);
+  assert.equal((await request("/me")).data.name, profile.name);
+  await request("/me", 200, "DELETE");
+  await request(path, 404);
+  await request("/auth/login", 200, "POST", {
+    email: account.email,
+    password: account.password,
   });
-  assert.equal(registered.headers.get("location"), "/dashboard");
 }

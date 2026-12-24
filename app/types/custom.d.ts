@@ -1,11 +1,7 @@
-import "express-session";
+import "passport";
 
 declare global {
   namespace Express {
-    interface Locals {
-      cspNonce: string;
-    }
-
     interface User {
       id: number;
       name: string | null;
@@ -13,17 +9,5 @@ declare global {
       password: string | null;
       image: string | null;
     }
-  }
-}
-
-declare module "express-session" {
-  interface SessionData {
-    passport?: { user?: Express.User };
-  }
-}
-
-declare module "passport" {
-  interface AuthenticateOptions {
-    badRequestMessage?: string;
   }
 }

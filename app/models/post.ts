@@ -15,13 +15,6 @@ type PostDetail = Post & {
   liked: number;
 };
 
-export function latest(limit: number) {
-  return select<Post>(
-    "SELECT id, title, content, image FROM Posts ORDER BY id DESC LIMIT ?",
-    [String(limit)],
-  );
-}
-
 export async function list(
   limit: number,
   offset: number,

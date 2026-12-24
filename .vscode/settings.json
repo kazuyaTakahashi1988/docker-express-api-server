@@ -1,8 +1,4 @@
 {
-  "files.associations": {
-    "*.ejs": "ejs"
-  },
-  "prettier.documentSelectors": ["**/*.ejs"],
   "js/ts.referencesCodeLens.enabled": true,
   "editor.defaultFormatter": "esbenp.prettier-vscode",
   "editor.formatOnSave": true,

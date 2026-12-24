@@ -1,20 +1,17 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const { unlink } = require("node:fs/promises");
 const { once } = require("node:events");
 const { after, before, test } = require("node:test");
 
 const bcrypt = require("bcryptjs");
 
 process.env.NODE_ENV = "test";
-process.env.LIVE_RELOAD = "false";
 const app = require("../dist/app");
 const { pool } = require("../dist/models");
 const User = require("../dist/models/user");
 const Post = require("../dist/models/post");
-const Category = require("../dist/models/category");
-const Comment = require("../dist/models/comment");
-const Like = require("../dist/models/like");
 
 let server;
 let baseUrl;
@@ -28,274 +25,264 @@ after(async () => {
   await pool.end();
 });
 
-function request(path, options = {}, headers = { origin: baseUrl }) {
-  return fetch(baseUrl + path, {
+const origin = "http://localhost:3000";
+const email = "user@example.com";
+const password = "test-password";
+const user = {
+  id: 1,
+  name: "User",
+  email,
+  image: null,
+  password: bcrypt.hashSync(password, 4),
+};
+
+async function request(
+  path,
+  { method = "GET", headers = {}, data, body } = {},
+) {
+  const response = await fetch(baseUrl + path, {
+    method,
+    headers: {
+      ...(data && { "content-type": "application/json" }),
+      ...headers,
+    },
+    body: data ? JSON.stringify(data) : body,
     redirect: "manual",
     signal: AbortSignal.timeout(5000),
-    ...options,
-    headers: { ...headers, ...options.headers },
   });
+  assert.equal(response.headers.get("location"), null);
+  if (response.status !== 204)
+    assert.match(response.headers.get("content-type"), /^application\/json/);
+  return response;
 }
 
-async function login(t, afterAuthPath = "/dashboard") {
-  const password = "test-password";
-  t.mock.method(User, "findByEmail", async () => ({
-    id: 1,
-    password: bcrypt.hashSync(password, 4),
-  }));
-  const response = await request("/login", {
+async function login(t) {
+  t.mock.method(User, "findByEmail", async () => user);
+  t.mock.method(User, "findById", async () => user);
+  const response = await request("/api/v1/auth/login", {
     method: "POST",
-    headers: { cookie: "afterAuthPATH=" + encodeURIComponent(afterAuthPath) },
-    body: new URLSearchParams({ email: "user@example.com", password }),
+    headers: { origin },
+    data: { email, password },
   });
-  assert.equal(response.status, 302);
+  assert.equal(response.status, 200);
   const cookie = response.headers
     .getSetCookie()
-    .find((value) => value.startsWith("connect.sid="));
-  return {
-    cookie: cookie.split(";")[0],
-    location: response.headers.get("location"),
-  };
+    .find((c) => c.startsWith("connect.sid="));
+  assert.match(cookie, /; HttpOnly/i);
+  assert.match(cookie, /; SameSite=Lax/i);
+  assert.equal((await response.json()).data.password, undefined);
+  return cookie.split(";")[0];
 }
 
-test("送信元が異なるか確認できない POST を拒否し、同一オリジンのログアウトは許可する", async () => {
+test("ヘルスチェックはDB不要で、旧画面・静的アセット・不明なAPIはJSONの404を返す", async () => {
+  const health = await request("/health");
+  assert.equal(health.status, 200);
+  assert.deepEqual(await health.json(), { data: { status: "ok" } });
+  assert.equal(health.headers.has("set-cookie"), false);
+  assert.equal(health.headers.has("x-powered-by"), false);
+  for (const path of [
+    "/login",
+    "/dashboard",
+    "/assets/css/style.css",
+    "/__live-reload/client.js",
+    "/api/v1/missing",
+  ]) {
+    const response = await request(path);
+    assert.equal(response.status, 404);
+    assert.equal((await response.json()).error.code, "NOT_FOUND");
+  }
+});
+
+test("Viteからのプリフライトと公開GETを許可し、他のOriginには許可を返さない", async (t) => {
+  const path = "/api/v1/posts";
+  t.mock.method(Post, "list", async () => ({ rows: [{ id: 42 }], count: 7 }));
+  const options = {
+    method: "OPTIONS",
+    headers: {
+      origin,
+      "access-control-request-method": "GET",
+      "access-control-request-headers": "authorization,content-type",
+    },
+  };
+  const preflight = await request(path, options);
+  assert.equal(preflight.status, 204);
+  assert.equal(preflight.headers.get("access-control-allow-origin"), origin);
+  assert.match(
+    preflight.headers.get("access-control-allow-headers"),
+    /Authorization/,
+  );
+  const posts = await request(path, { headers: { origin } });
+  assert.equal(posts.headers.get("access-control-allow-origin"), origin);
+  assert.equal(posts.headers.get("access-control-allow-credentials"), "true");
+  assert.equal(posts.headers.has("set-cookie"), false);
+  assert.deepEqual(await posts.json(), {
+    data: [{ id: 42 }],
+    meta: { page: 1, perPage: 6, total: 7, totalPages: 2 },
+  });
+  const denied = await request(path, {
+    ...options,
+    headers: { origin: "https://example.org" },
+  });
+  assert.equal(denied.status, 403);
+  assert.equal(denied.headers.has("access-control-allow-origin"), false);
+});
+
+test("書き込みは許可した送信元だけに限定する", async () => {
   for (const headers of [
     {},
     { origin: "null" },
-    { origin: "null", "sec-fetch-site": "cross-site" },
-    { origin: "null", "sec-fetch-site": "same-site" },
-    { origin: "https://example.org", "sec-fetch-site": "same-origin" },
+    { origin: "http://localhost:3001" },
+    { "sec-fetch-site": "cross-site", origin: baseUrl },
     { origin: "https://example.org" },
-    { origin: baseUrl.replace("http:", "https:") },
-    { origin: baseUrl, "sec-fetch-site": "cross-site" },
     { referer: "https://example.org/" },
   ]) {
-    const response = await request("/logout", { method: "POST" }, headers);
+    const response = await request("/api/v1/auth/logout", {
+      method: "POST",
+      headers,
+    });
     assert.equal(response.status, 403);
   }
   for (const headers of [
     { origin: baseUrl },
-    { referer: baseUrl + "/dashboard" },
+    { origin, "sec-fetch-site": "same-site" },
+    { referer: baseUrl + "/" },
     { "sec-fetch-site": "same-origin" },
   ]) {
-    const response = await request("/logout", { method: "POST" }, headers);
-    assert.equal(response.status, 302);
-    assert.equal(response.headers.get("location"), "/");
-  }
-  assert.equal((await request("/logout")).status, 404);
-});
-
-test("認証フォームは同一オリジンに限って送信元を伝える", async () => {
-  for (const path of ["/register", "/login"]) {
-    const page = await request(path);
-    assert.equal(page.status, 200);
-    assertStrictScriptPolicy(page);
-    assert.equal(page.headers.get("referrer-policy"), "same-origin");
+    assert.equal(
+      (await request("/api/v1/auth/logout", { method: "POST", headers }))
+        .status,
+      200,
+    );
   }
 });
 
-test("Origin が null でも同一オリジンの登録フォームからログインまで完了する", async (t) => {
-  let user;
-  t.mock.method(User, "register", async (name, email, password) => {
-    user = { id: 1, name, email, password };
-  });
+test("未認証の操作はログイン画面に遷移せず401を返す", async () => {
+  for (const [method, path] of [
+    ["GET", "/me"],
+    ["PATCH", "/me"],
+    ["POST", "/posts"],
+    ["POST", "/posts/1/comments"],
+    ["POST", "/comments/1/replies"],
+    ["PUT", "/posts/1/like"],
+    ["DELETE", "/posts/1/like"],
+    ["POST", "/images"],
+  ]) {
+    const response = await request("/api/v1" + path, {
+      method,
+      headers: { origin },
+    });
+    assert.equal(response.status, 401, path);
+    assert.equal((await response.json()).error.code, "UNAUTHORIZED");
+  }
+});
+
+test("ログイン失敗や入力エラーで秘密情報を返さない", async (t) => {
   t.mock.method(User, "findByEmail", async () => user);
-  const password = "test-password";
   const options = {
     method: "POST",
-    headers: { origin: "null", "sec-fetch-site": "same-origin" },
-    body: new URLSearchParams({
-      name: "Test",
-      email: "user@example.com",
-      password,
-      passwordConfirmation: password,
-    }),
+    headers: { origin },
+    data: { email, password: "wrong-password" },
   };
-  const registration = await request("/register", options);
-  assert.equal(registration.status, 307);
-  assert.equal(registration.headers.get("location"), "/login");
-  const loggedIn = await request("/login", options);
-  assert.equal(loggedIn.status, 302);
-  assert.equal(loggedIn.headers.get("location"), "/dashboard");
-});
-
-test("静的ファイルでセッションを作らず、認証用 Cookie には保護属性を付ける", async () => {
-  const css = await request("/assets/css/style.css");
-  assert.equal(css.status, 200);
-  assert.equal(css.headers.has("set-cookie"), false);
-  const response = await request("/dashboard");
-  assert.equal(response.status, 302);
-  const cookies = response.headers.getSetCookie();
-  for (const name of ["connect.sid", "afterAuthPATH"]) {
-    const cookie = cookies.find((value) => value.startsWith(name + "="));
-    assert.match(cookie, /; HttpOnly/i);
-    assert.match(cookie, /; SameSite=Lax/i);
-  }
-});
-
-test("認証、投稿、プロフィールの各処理で外部からの POST を拒否する", async (t) => {
-  const { cookie } = await login(t);
-  for (const path of [
-    "/login",
-    "/register",
-    "/create/post",
-    "/dashboard/profile",
-  ]) {
-    const response = await request(path, {
-      method: "POST",
-      headers: { cookie, origin: "https://example.org" },
-    });
-    assert.equal(response.status, 403);
-  }
-});
-
-test("同一オリジンからの記事投稿は保存後に詳細画面へ遷移する", async (t) => {
-  const { cookie } = await login(t);
-  const create = t.mock.method(Post, "create", async () => 42);
-  const body = new FormData();
-  body.set("title", "test");
-  body.set("category_id", "1");
-  body.set("content", "test");
-  const response = await request("/create/post/", {
+  const login = await request("/api/v1/auth/login", options);
+  assert.equal(login.status, 401);
+  const invalid = await request("/api/v1/auth/register", options);
+  assert.equal(invalid.status, 422);
+  assert.doesNotMatch(await invalid.text(), /wrong-password/);
+  const malformed = await request("/api/v1/auth/register", {
     method: "POST",
-    headers: { cookie },
-    body,
+    headers: { origin, "content-type": "application/json" },
+    body: "{",
   });
-  assertStrictScriptPolicy(response);
-  assert.equal(create.mock.callCount(), 1);
-  assert.equal(response.status, 302);
-  assert.equal(response.headers.get("location"), "/posts/detail/42");
+  assert.equal(malformed.status, 400);
 });
 
-function assertStrictScriptPolicy(response) {
-  const csp = response.headers.get("content-security-policy");
-  assert.match(csp, /script-src-attr 'none'/);
-  assert.doesNotMatch(csp, /script-src[^;]*'unsafe-inline'/);
-  return csp.match(/'nonce-([^']+)'/)[1];
-}
+test("公開プロフィールにはメールアドレスやパスワードを含めない", async (t) => {
+  t.mock.method(User, "findById", async () => user);
+  const response = await request("/api/v1/users/1");
+  assert.deepEqual(await response.json(), {
+    data: { id: 1, name: "User", image: null },
+  });
+});
 
-test("CKEditor を表示する投稿・コメント画面と入力エラー時の再表示にだけインライン JS を許可する", async (t) => {
-  const { cookie, location } = await login(t, "/create/post");
-  assert.equal(location, "/create/post");
-  t.mock.method(Category, "findAll", async () => []);
-  t.mock.method(Post, "findById", async () => ({ id: 1, title: "test" }));
-  for (const path of ["/create/post/", "/create/comment/1"]) {
-    for (const method of ["GET", "POST"]) {
-      const response = await request(path, {
-        method,
-        headers: { cookie },
-        body:
-          method === "POST"
-            ? new URLSearchParams({ title: '"<test>', content: "<b>text</b>" })
-            : undefined,
-      });
-      assert.equal(response.status, 200);
-      const csp = response.headers.get("content-security-policy");
-      assert.match(csp, /script-src [^;]*'unsafe-inline'/);
-      assert.match(csp, /script-src-attr 'unsafe-inline'/);
-      assert.doesNotMatch(csp, /'nonce-|'unsafe-eval'/);
-      assert.match(csp, /object-src 'none'/);
-      assert.match(csp, /frame-ancestors 'self'/);
-      const html = await response.text();
-      assert.match(html, /CKEDITOR\.replace/);
-      if (path === "/create/post/" && method === "POST") {
-        assert.match(html, /&#34;&lt;test&gt;/);
-        assert.match(html, /&lt;b&gt;text&lt;\/b&gt;/);
-      }
-    }
+test("不正なページ番号とIDはDB操作前に拒否する", async () => {
+  for (const path of [
+    "?page=-1",
+    "?page=2&page=3",
+    "?page=abc",
+    "/0",
+    "/1x",
+    "?userId=-1",
+    "?userId=1&categoryId=2",
+  ]) {
+    assert.equal((await request("/api/v1/posts" + path)).status, 400);
   }
 });
 
-test("他の画面ではインラインスクリプトにレスポンス固有の CSP nonce を使う", async (t) => {
-  const { cookie } = await login(t);
-  t.mock.method(Comment, "findById", async () => ({
-    id: 1,
-    post_id: 1,
-    User: { name: "test" },
-  }));
-  const nonces = new Set();
-  for (const path of ["/dashboard", "/dashboard", "/create/reply/1"]) {
-    const response = await request(path, { headers: { cookie } });
-    assert.equal(response.status, 200);
-    assert.equal(response.headers.get("x-powered-by"), null);
-    const nonce = assertStrictScriptPolicy(response);
-    nonces.add(nonce);
-    const html = await response.text();
-    assert.ok(html.includes('<script nonce="' + nonce + '">'));
-    assert.doesNotMatch(html, /<script>/i);
-  }
-  assert.equal(nonces.size, 3);
-});
-
-test("ログイン後の遷移先が外部 URL ならダッシュボードに戻る", async (t) => {
-  const { location } = await login(t, "https://example.com/");
-  assert.equal(location, "/dashboard");
-});
-
-test("プロフィールの保存失敗時に成功リダイレクトや例外の詳細を返さない", async (t) => {
-  const { cookie } = await login(t);
-  const save = t.mock.method(User, "updateProfile", async () => {
+test("プロフィール保存の失敗時に例外の詳細を返さない", async (t) => {
+  const cookie = await login(t);
+  t.mock.method(console, "error", () => {});
+  t.mock.method(User, "updateProfile", async () => {
     throw new Error("private database error");
   });
-  const response = await request("/dashboard/profile", {
-    method: "POST",
-    headers: { cookie },
-    body: new URLSearchParams({ name: "test", email: "new@example.com" }),
+  const response = await request("/api/v1/me", {
+    method: "PATCH",
+    headers: { origin, cookie },
+    data: { name: "test", email },
   });
-  assert.equal(save.mock.callCount(), 1);
   assert.equal(response.status, 500);
   assert.doesNotMatch(await response.text(), /private database error/);
 });
 
-test("お気に入りを削除した後の件数を返し、対象がなければ 404 を返す", async (t) => {
-  const { cookie } = await login(t);
-  let count = 2;
-  t.mock.method(Like, "remove", async () => {
-    if (count !== 2) return false;
-    count--;
-    return true;
-  });
-  t.mock.method(Like, "count", async () => count);
-  const options = { method: "POST", headers: { cookie } };
-  const response = await request("/create/unlike/1", options);
-  assert.deepEqual(await response.json(), { likeCount: 1 });
-  assert.equal((await request("/create/unlike/1", options)).status, 404);
+test("画像がない場合や壊れた画像はJSONでエラーを返す", async (t) => {
+  const cookie = await login(t);
+  const options = { method: "POST", headers: { origin, cookie } };
+  assert.equal((await request("/api/v1/images", options)).status, 400);
+  const body = new FormData();
+  body.set("image", new Blob(["invalid"]), "test.jpg");
+  assert.equal(
+    (await request("/api/v1/images", { ...options, body })).status,
+    422,
+  );
 });
 
-test("画像アップロードのコールバックは数値の ID だけを受け付ける", async (t) => {
-  const { cookie } = await login(t);
-  const options = { method: "POST", headers: { cookie } };
-  const url = "/create/CKEditorUpload?CKEditorFuncNum=";
-  assert.equal((await request(url + "invalid", options)).status, 400);
-  const response = await request(url + "1", options);
-  assert.equal(response.status, 200);
-  const nonce = assertStrictScriptPolicy(response);
-  const body = await response.text();
-  assert.ok(body.includes('<script nonce="' + nonce + '">'));
-  assert.ok(body.includes("callFunction(1,"));
-
-  const frame = await request(url + "1", {
-    method: "POST",
-    headers: { cookie, "sec-fetch-dest": "iframe" },
-  });
-  assert.equal(frame.status, 200);
-  const policy = frame.headers.get("content-security-policy");
-  assert.match(policy, /script-src 'unsafe-inline';/);
-  assert.match(policy, /script-src-attr 'none'/);
-});
-
-test("認証 POST の上限を超えても GET と別の認証操作は利用できる", async (t) => {
-  // 他の登録テストとレート制限のカウンターを分ける。
+test("登録の回数制限はログインと独立し、429をJSONで返す", async (t) => {
   t.mock.getter(app.request, "ip", () => "192.0.2.1");
-  const options = { method: "POST" };
+  const options = { method: "POST", headers: { origin }, data: {} };
   for (let i = 0; i < 20; i++) {
-    const response = await request("/register", options);
-    assert.equal(response.status, 200);
-    await response.text();
+    const response = await request("/api/v1/auth/register", options);
+    assert.equal(response.status, 422);
+    await response.json();
   }
-  const limited = await request("/register", options);
+  const limited = await request("/api/v1/auth/register", options);
   assert.equal(limited.status, 429);
   assert.ok(limited.headers.has("retry-after"));
-  assert.equal((await request("/register")).status, 200);
+  assert.equal((await limited.json()).error.code, "TOO_MANY_REQUESTS");
   await login(t);
+});
+
+test("アップロード後に返されたURLから変換済みJPEGを取得できる", async (t) => {
+  const cookie = await login(t);
+  const body = new FormData();
+  const pixel = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+    "base64",
+  );
+  body.set("image", new Blob([pixel], { type: "image/png" }), "pixel.png");
+  const upload = await request("/api/v1/images", {
+    method: "POST",
+    headers: { origin, cookie },
+    body,
+  });
+  assert.equal(upload.status, 201);
+  const { data } = await upload.json();
+  assert.match(data.url, /^\/uploads\/ContentImage-[0-9a-f]{32}\.jpg$/);
+  t.after(() => unlink("public" + data.url));
+  const image = await fetch(baseUrl + data.url, { headers: { origin } });
+  assert.equal(image.status, 200);
+  assert.equal(image.headers.get("content-type"), "image/jpeg");
+  assert.equal(image.headers.has("set-cookie"), false);
+  assert.deepEqual(
+    [...new Uint8Array(await image.arrayBuffer()).slice(0, 2)],
+    [255, 216],
+  );
 });

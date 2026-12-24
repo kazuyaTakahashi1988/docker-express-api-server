@@ -24,16 +24,14 @@ export function findByRememberToken(token: string) {
 }
 
 export function register(name: string, email: string, password: string) {
-  // 登録済みのメールアドレスでは既存の認証情報を変更しない。
   return execute(
     `INSERT INTO Users (name, email, password, createdAt, updatedAt)
-     VALUES (?, ?, ?, NOW(), NOW())
-     ON DUPLICATE KEY UPDATE id = id`,
+     VALUES (?, ?, ?, NOW(), NOW())`,
     [name, email, password],
   );
 }
 
-export function updateRememberToken(id: number, token: string) {
+export function updateRememberToken(id: number, token: string | null) {
   return execute(
     "UPDATE Users SET rememberToken = ?, updatedAt = NOW() WHERE id = ?",
     [token, id],

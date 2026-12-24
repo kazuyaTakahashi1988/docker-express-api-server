@@ -19,12 +19,12 @@ passport.use(
   }),
 );
 
-// Session
-passport.serializeUser((user, done) => {
-  done(null, user);
-});
-passport.deserializeUser<Express.User>((user, done) => {
-  done(null, user);
+// セッションにはユーザー ID だけを保持する。
+passport.serializeUser((user, done) => done(null, user.id));
+passport.deserializeUser<number>((id, done) => {
+  User.findById(id)
+    .then((user) => done(null, user ?? false))
+    .catch(done);
 });
 
 export = passport;

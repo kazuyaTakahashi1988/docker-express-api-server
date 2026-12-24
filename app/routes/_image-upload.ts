@@ -2,6 +2,7 @@ import { randomBytes } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
+import createError from "http-errors";
 import multer from "multer";
 import sharp from "sharp";
 
@@ -10,7 +11,7 @@ export const upload = multer({ limits: { fileSize: 8_000_000 } });
 
 export async function saveImage(
   file: Express.Multer.File | undefined,
-  prefix: "PostImage" | "UserImage" | "CKEditorImage",
+  prefix: "PostImage" | "UserImage" | "ContentImage",
   width?: number,
 ) {
   if (!file) {
@@ -24,6 +25,16 @@ export async function saveImage(
     image.resize(width);
   }
   await mkdir(directory, { recursive: true });
-  await image.jpeg({ quality: 20 }).toFile(join(directory, filename));
+  try {
+    await image.jpeg({ quality: 20 }).toFile(join(directory, filename));
+  } catch (error) {
+    if (
+      error instanceof Error &&
+      /Input buffer|corrupt|unsupported image/i.test(error.message)
+    ) {
+      throw createError(422);
+    }
+    throw error;
+  }
   return filename;
 }

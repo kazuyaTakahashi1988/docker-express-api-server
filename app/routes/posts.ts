@@ -1,97 +1,120 @@
 import { Router } from "express";
+import { body } from "express-validator";
 import createError from "http-errors";
 
+import { saveImage, upload } from "./_image-upload";
+import { getUser, requireUser } from "./get-user";
+import { pageOf, paginate, positiveInt } from "./pagination";
+import { validate } from "./validate";
 import * as Category from "../models/category";
 import * as Comment from "../models/comment";
+import * as Like from "../models/like";
 import * as Post from "../models/post";
 import * as User from "../models/user";
 
 const router = Router();
 
-const perPage = 6; // 表示ページ数
-
-/* --------------------------------------
-    ▽ 記事一覧 ▽
--------------------------------------- */
-
-/* GET 一覧（Q & A） */
 router.get("/", async (req, res) => {
-  const page = req.query.page || 1; // ?page= のクエリ情報
-
-  const result = await Post.list(perPage, (Number(page) - 1) * perPage);
-  res.render("posts", {
-    user: req.user, // 認証ユーザー情報
-    posts: result.rows, // 取得記事情報
-    count: Math.ceil(result.count / perPage), // ページ総数（ページャー生成用）
-    pegePath: "/posts", // ページのパス（ページャー生成用）
-    pageTitle: "Q & A 一覧", // ページのタイトル
-    page, // ?page= のクエリ情報（ページャー生成用）
-  });
+  const page = pageOf(req);
+  const { userId, categoryId } = req.query;
+  if (userId !== undefined && categoryId !== undefined) throw createError(400);
+  let filter: { userId: string } | { categoryId: string } | undefined;
+  if (userId !== undefined) {
+    filter = { userId: positiveInt(userId) };
+    if (!(await User.findById(filter.userId))) throw createError(404);
+  }
+  if (categoryId !== undefined) {
+    filter = { categoryId: positiveInt(categoryId) };
+    if (!(await Category.findById(filter.categoryId))) throw createError(404);
+  }
+  const result = await Post.list(page.limit, page.offset, filter);
+  res.json(paginate(result, page));
 });
 
-/* GET 一覧（ユーザー） */
-router.get("/user/:id", async (req, res) => {
-  const userOne = await User.findById(req.params.id);
-  if (!userOne) throw createError(404);
-
-  const page = req.query.page || 1;
-  const result = await Post.list(perPage, (Number(page) - 1) * perPage, {
-    userId: req.params.id,
-  });
-  res.render("posts", {
-    user: req.user,
-    posts: result.rows,
-    count: Math.ceil(result.count / perPage),
-    pegePath: `/posts/user/${userOne.id}`,
-    pageTitle: `ユーザー：${userOne.name}`,
-    page,
-  });
+router.get("/:id", async (req, res) => {
+  const post = await Post.detail(positiveInt(req.params.id), req.user?.id);
+  if (!post) throw createError(404);
+  const { User: author, Category: category, liked, ...fields } = post;
+  res.json({ data: { ...fields, author, category, liked: Boolean(liked) } });
 });
 
-/* GET 一覧（カテゴリー） */
-router.get("/category/:id", async (req, res) => {
-  const categoryOne = await Category.findById(req.params.id);
-  if (!categoryOne) throw createError(404);
+router.post(
+  "/",
+  requireUser,
+  upload.single("image"),
+  body("title").isString().trim().isLength({ min: 1, max: 255 }),
+  body("category_id").isInt({ min: 1, max: 2147483647 }),
+  body("content").isString().trim().notEmpty(),
+  validate,
+  async (req, res) => {
+    const {
+      title,
+      category_id,
+      content,
+    }: { title: string; category_id: string | number; content: string } =
+      req.body;
+    const categoryId = String(category_id);
+    if (!(await Category.findById(categoryId))) throw createError(404);
+    const id = await Post.create({
+      title,
+      content,
+      category_id: categoryId,
+      user_id: getUser(req).id,
+      image: await saveImage(req.file, "PostImage", 340),
+    });
+    res.status(201).json({ data: { id } });
+  },
+);
 
-  const page = req.query.page || 1;
-  const result = await Post.list(perPage, (Number(page) - 1) * perPage, {
-    categoryId: req.params.id,
-  });
-  res.render("posts", {
-    user: req.user,
-    posts: result.rows,
-    count: Math.ceil(result.count / perPage),
-    pegePath: `/posts/category/${categoryOne.id}`,
-    pageTitle: `カテゴリー：${categoryOne.category_name}`,
-    page,
-  });
+async function checkPost(id: string) {
+  if (!(await Post.findById(id))) throw createError(404);
+}
+
+router.get("/:id/comments", async (req, res) => {
+  const page = pageOf(req);
+  const postId = positiveInt(req.params.id);
+  await checkPost(postId);
+  const result = await Comment.list(postId, page.limit, page.offset);
+  const rows = result.rows.map(({ User: author, Replies, ...comment }) => ({
+    ...comment,
+    author,
+    replies: Replies.map(({ User: writer, ...reply }) => ({
+      ...reply,
+      author: writer,
+    })),
+  }));
+  res.json(paginate({ ...result, rows }, page));
 });
 
-/* --------------------------------------
-    ▽ 記事詳細 ▽
--------------------------------------- */
+router.post(
+  "/:id/comments",
+  requireUser,
+  body("comment").isString().trim().notEmpty(),
+  validate,
+  async (req, res) => {
+    const postId = positiveInt(req.params.id);
+    await checkPost(postId);
+    const { comment }: { comment: string } = req.body;
+    const result = await Comment.create({
+      post_id: postId,
+      comment,
+      user_id: getUser(req).id,
+    });
+    res.status(201).json({ data: { id: result.insertId } });
+  },
+);
 
-/* GET 詳細 */
-router.get("/detail/:id", async (req, res) => {
-  const page = req.query.page || 1; // ?page= のクエリ情報
+router.put("/:id/like", requireUser, async (req, res) => {
+  const id = positiveInt(req.params.id);
+  await checkPost(id);
+  await Like.add(id, getUser(req).id);
+  res.json({ data: { likeCount: await Like.count(id), liked: true } });
+});
 
-  const postResult = await Post.detail(req.params.id, req.user?.id);
-  if (!postResult) throw createError(404);
-
-  const result = await Comment.list(
-    req.params.id,
-    perPage,
-    (Number(page) - 1) * perPage,
-  );
-  res.render("posts/detail", {
-    user: req.user,
-    post: postResult,
-    comments: result.rows,
-    count: Math.ceil(result.count / perPage),
-    pegePath: `/posts/detail/${postResult.id}`,
-    page,
-    judge: Boolean(postResult.liked),
-  });
+router.delete("/:id/like", requireUser, async (req, res) => {
+  const id = positiveInt(req.params.id);
+  if (!(await Like.remove(id, getUser(req).id))) throw createError(404);
+  res.json({ data: { likeCount: await Like.count(id), liked: false } });
 });
 
 export = router;
