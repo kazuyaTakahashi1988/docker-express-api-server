@@ -15,6 +15,6 @@
     "strict": true,
     "types": ["node"]
   },
-  "include": ["**/*.ts", "types/**/*.d.ts"],
+  "include": ["**/*.ts"],
   "exclude": ["dist", "node_modules", "public"]
 }

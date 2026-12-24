@@ -49,8 +49,6 @@ services:
       DB_USER: ${MYSQL_USER:-root}
       DB_PASSWORD: ${MYSQL_ROOT_PASSWORD:-root}
       TZ: ${TZ:-Asia/Tokyo}
-      SESSION_SECRET: ${SESSION_SECRET:-change-me-in-local-env}
-      APP_KEY: ${APP_KEY:-change-me-in-local-env}
     ports:
       - "${APP_PORT:-3030}:3030"
     init: true

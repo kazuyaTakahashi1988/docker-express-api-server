@@ -61,22 +61,6 @@ async function seed(db) {
   }
 }
 
-async function reset(db) {
-  const applied = await history(db, "SequelizeMeta");
-  await history(db, "SequelizeData");
-  await db.query("DELETE FROM SequelizeData");
-  for (const file of files("migrations").reverse()) {
-    if (!applied.has(file)) continue;
-    await runFile(db, "migrations", file.replace(/\.sql$/, ".down.sql"));
-    await db.execute("DELETE FROM SequelizeMeta WHERE name IN (?, ?)", [
-      file,
-      file.replace(/\.sql$/, ".js"),
-    ]);
-  }
-  await migrate(db);
-  await seed(db);
-}
-
 async function main(command) {
   if (!config) throw new Error("Unknown NODE_ENV");
   const db = await mysql.createConnection(config);
@@ -89,8 +73,7 @@ async function main(command) {
     if (!lock.acquired) throw new Error("DB のロックを取得できませんでした。");
     if (command === "migrate") await migrate(db);
     else if (command === "seed") await seed(db);
-    else if (command === "reset") await reset(db);
-    else throw new Error("Specify migrate, seed or reset");
+    else throw new Error("Specify migrate or seed");
   } finally {
     await db.end();
   }
