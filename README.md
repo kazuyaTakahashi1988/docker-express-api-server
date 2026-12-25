@@ -49,6 +49,8 @@ CLIENT_ORIGIN=http://localhost:3000
 
 ステージング・本番では環境ごとに `CLIENT_ORIGIN` を変更します。`NODE_ENV` を切り替えてもオリジンは自動で変わりません。値が未設定または空の場合、CORS の許可ヘッダーは返りません。`.env` の変更後は `docker compose up -d dockerexpressapiserver` で設定を反映します。
 
+`/api` 配下ではルート判定の前に CORS を適用します。許可したオリジンからは、未登録の URL に対する 404 などのエラー応答も読み取れます。`OPTIONS` は共通ミドルウェアが処理し、許可したオリジンには 204、それ以外には 403 を返します。
+
 ## ビルドと開発時の再起動
 
 `npm run build` は `npm run clean` で生成物の `app/dist/` を削除してから、`tsc` で再生成します。ファイルを移動・改名した場合も、以前の JavaScript が残りません。`app/dist/` には手作業で管理するファイルを置かないでください。
@@ -86,20 +88,35 @@ const { data } = await axios.get("http://localhost:3030/api/v1/categories");
 console.log(data.data);
 ```
 
+## リクエストの流れ
+
+`GET /api/v1/posts?page=2` の場合、次の順に処理します。
+
+1. `app.ts` が `/api` 配下のリクエストに共通の CORS 設定を適用します。
+2. `routes` が `/api/v1` → `/posts` → `GET /` の順に照合し、`controllersV1.getPosts` を呼び出します。
+3. `controllers` がページ番号を検証し、`Post.list(6, 6)` で先頭の 6 件を飛ばして次の 6 件を要求します。
+4. `models` が MySQL から投稿と総件数を取得し、コントローラーが `data` と `meta` を JSON で返します。
+
 ## ファイル構成
 
 | 場所 | 役割 |
 | --- | --- |
 | `app/bin/www.ts` | HTTP サーバー起動 |
-| `app/app.ts` | Express 設定、`/api/v1` とエラーハンドラーの登録 |
+| `app/app.ts` | Express 設定、共通ミドルウェア、ルーター、エラーハンドラーの登録 |
+| `app/middleware/index.ts` | 共通ミドルウェアを `app.ts` に公開 |
+| `app/middleware/_cors.ts` | `/api` 配下の CORS 設定とプリフライト処理 |
 | `app/routes/index.ts` | `routesV1` とエラーハンドラーを `app.ts` に公開 |
 | `app/routes/_v1/index.ts` | `/posts` と `/categories` を `routerV1` に登録 |
-| `app/routes/_v1/_posts.ts` | 投稿一覧、ページ番号の検証、CORS |
-| `app/routes/_v1/_categories.ts` | カテゴリー一覧、CORS |
+| `app/routes/_v1/_posts.ts` | 投稿一覧の GET と `getPosts` の対応付け |
+| `app/routes/_v1/_categories.ts` | カテゴリー一覧の GET と `getCategories` の対応付け |
 | `app/routes/_v2/index.ts` | 将来の v2 用。現在は未登録 |
 | `app/routes/_errorHandler/index.ts` | 404・500 ハンドラーの再エクスポート |
 | `app/routes/_errorHandler/_error4xxHandler.ts` | 未登録の URL に対する 404 応答 |
 | `app/routes/_errorHandler/_error5xxHandler.ts` | サーバーエラーのログ出力と 500 応答 |
+| `app/controllers/index.ts` | v1 のコントローラーを `controllersV1` として公開 |
+| `app/controllers/_v1/index.ts` | v1 の各処理をまとめてエクスポート |
+| `app/controllers/_v1/_posts.ts` | ページ番号の検証、投稿取得、ページ情報を含む JSON 応答 |
+| `app/controllers/_v1/_categories.ts` | カテゴリー取得と JSON 応答 |
 | `app/models/post.ts` | 投稿の件数と一覧を取得する SQL |
 | `app/models/category.ts` | カテゴリー一覧を取得する SQL |
 | `app/models/index.ts`、`app/config/config.ts` | MySQL の接続プールと接続設定 |
@@ -108,8 +125,10 @@ console.log(data.data);
 
 ### v1 に新しいルートを追加する手順
 
-1. `app/routes/_v1/` に `_名前.ts` を作成し、ルーターをエクスポートします。
-2. 同じ階層の `app/routes/_v1/index.ts` でルーターを読み込み、`routerV1.use()` に登録します。
+1. DB 操作が必要なら `app/models/` に SQL を用意します。
+2. `app/controllers/_v1/_名前.ts` にリクエスト処理を書き、同じ階層の `index.ts` からエクスポートします。
+3. `app/routes/_v1/_名前.ts` で `../../controllers` から `controllersV1` を読み込み、HTTP メソッドと処理を対応付けます。
+4. `app/routes/_v1/index.ts` でルーターを読み込み、`routerV1.use()` に登録します。
 
 `app.ts` で `routesV1` を `/api/v1` に登録済みです。例えば `routerV1.use("/posts", posts)` の登録先は `/api/v1/posts` です。v1 のルート追加時に `app.ts` や `app/routes/index.ts` を編集する必要はありません。
 
