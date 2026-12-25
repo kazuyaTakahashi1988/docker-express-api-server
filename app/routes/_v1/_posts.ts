@@ -4,15 +4,12 @@ import * as Post from "../../models/post";
 
 const router = Router();
 const perPage = 6;
-const clientOrigin = "http://localhost:3000";
+const clientOrigin = process.env.CLIENT_ORIGIN?.trim();
 
-// 開発用の React クライアントから投稿一覧を取得できるようにする。
+// 環境ごとに指定した React クライアントから投稿一覧を取得できるようにする。
 router.all("/", (req, res, next) => {
   res.vary("Origin");
-  if (
-    req.app.get("env") === "development" &&
-    req.get("Origin") === clientOrigin
-  ) {
+  if (clientOrigin && req.get("Origin") === clientOrigin) {
     res.set({
       "Access-Control-Allow-Origin": clientOrigin,
       "Access-Control-Allow-Methods": "GET, HEAD",

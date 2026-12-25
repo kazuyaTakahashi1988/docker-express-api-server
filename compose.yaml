@@ -42,6 +42,7 @@ services:
         condition: service_healthy
     environment:
       NODE_ENV: ${NODE_ENV:-development}
+      CLIENT_ORIGIN: ${CLIENT_ORIGIN:-}
       PORT: 3030
       DB_HOST: mysql
       DB_PORT: ${MYSQL_PORT:-3306}

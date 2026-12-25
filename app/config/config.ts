@@ -10,6 +10,7 @@ const baseConfig = {
 
 const config: Record<string, typeof baseConfig> = {
   development: baseConfig,
+  staging: baseConfig,
   test: {
     ...baseConfig,
     database: process.env.DB_TEST_NAME || `${baseConfig.database}_test`,

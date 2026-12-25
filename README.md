@@ -39,6 +39,16 @@ docker compose exec dockerexpressapiserver npm run dev
 - [カテゴリー一覧](http://localhost:3030/api/v1/categories)
 - [phpMyAdmin](http://localhost:8080)
 
+## クライアントアプリ側（フロントエンド） のオリジン設定
+
+`CLIENT_ORIGIN` に、投稿一覧とカテゴリー一覧を取得する React アプリのオリジンを 1 つ指定します。末尾のスラッシュやパスは含めません。ローカル開発用の `.env` には次の値を設定します。
+
+```dotenv
+CLIENT_ORIGIN=http://localhost:3000
+```
+
+ステージング・本番では環境ごとに `CLIENT_ORIGIN` を変更します。`NODE_ENV` を切り替えてもオリジンは自動で変わりません。値が未設定または空の場合、CORS の許可ヘッダーは返りません。`.env` の変更後は `docker compose up -d dockerexpressapiserver` で設定を反映します。
+
 ## ビルドと開発時の再起動
 
 `npm run build` は `npm run clean` で生成物の `app/dist/` を削除してから、`tsc` で再生成します。ファイルを移動・改名した場合も、以前の JavaScript が残りません。`app/dist/` には手作業で管理するファイルを置かないでください。
@@ -52,8 +62,6 @@ docker compose exec dockerexpressapiserver npm run build
 ## GET /api/v1/posts
 
 新着順（ID 降順）で 1 ページ 6 件ずつ取得します。クエリ `page` は 1 から始まる整数で、省略時は 1 です。無効な値には HTTP 400 を返します。
-
-開発時は `http://localhost:3000` の React アプリから取得できます。
 
 ```ts
 import axios from "axios";
@@ -86,8 +94,8 @@ console.log(data.data);
 | `app/app.ts` | Express 設定、`/api/v1` とエラーハンドラーの登録 |
 | `app/routes/index.ts` | `routesV1` とエラーハンドラーを `app.ts` に公開 |
 | `app/routes/_v1/index.ts` | `/posts` と `/categories` を `routerV1` に登録 |
-| `app/routes/_v1/_posts.ts` | 投稿一覧、ページ番号の検証、開発用 CORS |
-| `app/routes/_v1/_categories.ts` | カテゴリー一覧、開発用 CORS |
+| `app/routes/_v1/_posts.ts` | 投稿一覧、ページ番号の検証、CORS |
+| `app/routes/_v1/_categories.ts` | カテゴリー一覧、CORS |
 | `app/routes/_v2/index.ts` | 将来の v2 用。現在は未登録 |
 | `app/routes/_errorHandler/index.ts` | 404・500 ハンドラーの再エクスポート |
 | `app/routes/_errorHandler/_error4xxHandler.ts` | 未登録の URL に対する 404 応答 |
