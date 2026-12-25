@@ -2,10 +2,9 @@ import express from "express";
 import helmet from "helmet";
 import logger from "morgan";
 
+import { error404Handler, error500Handler } from "./controllers";
 import { cors } from "./middleware";
 import {
-  error404Handler,
-  error500Handler,
   routesV1,
   // routesV2 ← 現状ダミー："/api/v2" 配下のルートに使用
 } from "./routes";
@@ -28,7 +27,7 @@ app.use("/api", cors); // "/api" 配下のルートに対して CORS 設定
  * 各API ルート設定
  */
 app.use("/api/v1", routesV1); // "/api/v1" 配下のルート
-// app.use("/api/v2", routesV2); // 現状ダミー
+// app.use("/api/v2", routesV2);
 
 /*
  * エラーハンドラー
