@@ -3,6 +3,8 @@
     "*.ts",
     "bin/**/*.ts",
     "config/**/*.ts",
+    "controllers/**/*.ts",
+    "middleware/**/*.ts",
     "models/**/*.ts",
     "routes/**/*.ts"
   ],

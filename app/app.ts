@@ -2,11 +2,12 @@ import express from "express";
 import helmet from "helmet";
 import logger from "morgan";
 
+import { cors } from "./middleware";
 import {
   error404Handler,
   error500Handler,
   routesV1,
-  // routesV2 ← 現状ダミー："/api/v2/xxxx" のルート追加時に使用
+  // routesV2 ← 現状ダミー："/api/v2" 配下のルートに使用
 } from "./routes";
 
 /* -----------------------------------------------
@@ -21,6 +22,7 @@ const app = express();
 app.disable("x-powered-by");
 app.use(helmet());
 app.use(logger("dev"));
+app.use("/api", cors); // "/api" 配下のルートに対して CORS 設定
 
 /*
  * 各API ルート設定
