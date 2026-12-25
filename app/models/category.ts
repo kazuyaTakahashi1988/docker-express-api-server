@@ -1,6 +1,6 @@
 import { select } from "./index";
 
-type Category = { id: number; category_name: string };
+type Category = { id: number; category_name: string | null };
 
 export function findAll() {
   return select<Category>(

@@ -2,8 +2,8 @@ import { select } from "./index";
 
 type Post = {
   id: number;
-  title: string;
-  content: string;
+  title: string | null;
+  content: string | null;
   image: string | null;
 };
 
