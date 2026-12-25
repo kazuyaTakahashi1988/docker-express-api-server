@@ -95,7 +95,8 @@ console.log(data.data);
 1. `app.ts` が `/api` 配下のリクエストに共通の CORS 設定を適用します。
 2. `routes` が `/api/v1` → `/posts` → `GET /` の順に照合し、`controllersV1.getPosts` を呼び出します。
 3. `controllers` がページ番号を検証し、`Post.list(6, 6)` で先頭の 6 件を飛ばして次の 6 件を要求します。
-4. `models` が MySQL から投稿と総件数を取得し、コントローラーが `data` と `meta` を JSON で返します。
+4. `models/post.ts` が `_sqlClient.ts` の `select()` を使い、MySQL から投稿の総件数と指定ページの投稿を取得します。
+5. コントローラーが投稿一覧を `data`、ページ情報を `meta` にまとめて JSON で返します。
 
 ## ファイル構成
 
@@ -105,32 +106,34 @@ console.log(data.data);
 | `app/app.ts` | Express 設定、共通ミドルウェア、ルーター、エラーハンドラーの登録 |
 | `app/middleware/index.ts` | 共通ミドルウェアを `app.ts` に公開 |
 | `app/middleware/_cors.ts` | `/api` 配下の CORS 設定とプリフライト処理 |
-| `app/routes/index.ts` | `routesV1` とエラーハンドラーを `app.ts` に公開 |
-| `app/routes/_v1/index.ts` | `/posts` と `/categories` を `routerV1` に登録 |
+| `app/routes/index.ts` | `routesV1` を `app.ts` に公開 |
+| `app/routes/_v1/index.ts` | `/posts` と `/categories` を `router` に登録し、`routesV1` としてエクスポート |
 | `app/routes/_v1/_posts.ts` | 投稿一覧の GET と `getPosts` の対応付け |
 | `app/routes/_v1/_categories.ts` | カテゴリー一覧の GET と `getCategories` の対応付け |
 | `app/routes/_v2/index.ts` | 将来の v2 用。現在は未登録 |
-| `app/routes/_errorHandler/index.ts` | 404・500 ハンドラーの再エクスポート |
-| `app/routes/_errorHandler/_error4xxHandler.ts` | 未登録の URL に対する 404 応答 |
-| `app/routes/_errorHandler/_error5xxHandler.ts` | サーバーエラーのログ出力と 500 応答 |
-| `app/controllers/index.ts` | v1 のコントローラーを `controllersV1` として公開 |
+| `app/controllers/index.ts` | `controllersV1` をルーターに、`error404Handler` と `error500Handler` を `app.ts` に公開 |
 | `app/controllers/_v1/index.ts` | v1 の各処理をまとめてエクスポート |
 | `app/controllers/_v1/_posts.ts` | ページ番号の検証、投稿取得、ページ情報を含む JSON 応答 |
 | `app/controllers/_v1/_categories.ts` | カテゴリー取得と JSON 応答 |
+| `app/controllers/_v2/index.ts` | 将来の v2 用。現在は未使用 |
+| `app/controllers/_errorHandler/index.ts` | 404・500 ハンドラーの再エクスポート |
+| `app/controllers/_errorHandler/_error4xxHandler.ts` | 未登録の URL に対する 404 応答 |
+| `app/controllers/_errorHandler/_error5xxHandler.ts` | サーバーエラーのログ出力と 500 応答 |
 | `app/models/post.ts` | 投稿の件数と一覧を取得する SQL |
 | `app/models/category.ts` | カテゴリー一覧を取得する SQL |
-| `app/models/index.ts`、`app/config/config.ts` | MySQL の接続プールと接続設定 |
+| `app/models/_sqlClient.ts` | MySQL の接続プールを管理し、各モデルで使う `select<T>()` を提供 |
+| `app/config/config.ts` | 環境ごとの MySQL 接続設定 |
 | `app/migrations/`、`app/seeders/` | 投稿とカテゴリーのテーブルと初期データ |
 | `app/scripts/db.cjs` | SQL の実行と適用履歴の管理 |
 
 ### v1 に新しいルートを追加する手順
 
-1. DB 操作が必要なら `app/models/` に SQL を用意します。
+1. DB からデータを取得する場合は `app/models/名前.ts` に取得処理を書きます。`select` はモデル内でのみ `./_sqlClient` から読み込みます。
 2. `app/controllers/_v1/_名前.ts` にリクエスト処理を書き、同じ階層の `index.ts` からエクスポートします。
 3. `app/routes/_v1/_名前.ts` で `../../controllers` から `controllersV1` を読み込み、HTTP メソッドと処理を対応付けます。
-4. `app/routes/_v1/index.ts` でルーターを読み込み、`routerV1.use()` に登録します。
+4. `app/routes/_v1/index.ts` でルーターを読み込み、`router.use()` でパスに登録します。
 
-`app.ts` で `routesV1` を `/api/v1` に登録済みです。例えば `routerV1.use("/posts", posts)` の登録先は `/api/v1/posts` です。v1 のルート追加時に `app.ts` や `app/routes/index.ts` を編集する必要はありません。
+`app.ts` で `routesV1` を `/api/v1` に登録済みです。例えば `router.use("/posts", posts)` の登録先は `/api/v1/posts` です。v1 のルート追加時に `app.ts` や `app/routes/index.ts` を編集する必要はありません。
 
 ## 以前の構成を参照する場合
 

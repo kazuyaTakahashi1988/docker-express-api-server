@@ -6,7 +6,7 @@ import { error404Handler, error500Handler } from "./controllers";
 import { cors } from "./middleware";
 import {
   routesV1,
-  // routesV2 ← 現状ダミー："/api/v2" 配下のルートに使用
+  // routesV2 ← 現状ダミー
 } from "./routes";
 
 /* -----------------------------------------------

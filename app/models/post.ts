@@ -1,4 +1,8 @@
-import { select } from "./index";
+import { select } from "./_sqlClient";
+
+/* -----------------------------------------------
+ * Post モデル
+ * ----------------------------------------------- */
 
 type Post = {
   id: number;
@@ -7,6 +11,9 @@ type Post = {
   image: string | null;
 };
 
+/*
+ * 投稿一覧取得
+ */
 export async function list(limit: number, offset: number) {
   const [total] = await select<{ count: number }>(
     "SELECT COUNT(*) AS count FROM Posts",

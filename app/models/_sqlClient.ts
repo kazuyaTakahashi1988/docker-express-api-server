@@ -4,6 +4,15 @@ import config from "../config/config";
 
 import type { RowDataPacket } from "mysql2";
 
+/* -----------------------------------------------
+ * SQL Client モジュール
+ * ----------------------------------------------- */
+
+type Params = (string | number | null)[];
+
+/*
+ * MySQL への接続プールの作成
+ */
 const options = config[process.env.NODE_ENV || "development"];
 if (!options) throw new Error("Unknown NODE_ENV");
 
@@ -15,9 +24,9 @@ connections.on("connection", (connection) => {
 
 const pool = connections.promise();
 
-// mysql2 は number を DOUBLE で送るため、LIMIT / OFFSET は各 SQL で文字列として渡す。
-type Params = (string | number | null)[];
-
+/*
+ * SQL 実行処理 - SELECT クエリ用
+ */
 export async function select<T>(
   sql: string,
   params: Params = [],
@@ -26,3 +35,14 @@ export async function select<T>(
   const [rows] = await pool.execute<(RowDataPacket & T)[]>(sql, params);
   return rows;
 }
+
+/*
+ * SQL 実行処理 - INSERT / UPDATE / DELETE クエリ用（現状ダミー）
+ */
+// export async function execute(
+//   sql: string,
+//   params: Params = [],
+// ): Promise<void> {
+//   if (process.env.DB_LOGGING === "true") console.info(sql);
+//   await pool.execute(sql, params);
+// }
