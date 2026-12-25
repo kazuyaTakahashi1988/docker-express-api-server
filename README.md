@@ -77,14 +77,18 @@ console.log(data.data);
 | 場所 | 役割 |
 | --- | --- |
 | `app/bin/www.ts` | HTTP サーバー起動 |
-| `app/app.ts` | Express 設定、ルート登録、エラー処理 |
-| `app/routes/posts.ts` | 投稿一覧、ページ番号の検証、開発用 CORS |
+| `app/app.ts` | Express 設定、`/api/v1` とエラーハンドラーの登録 |
+| `app/routes/index.ts` | 各 API のパスとルーターの登録 |
+| `app/routes/_errorHandler.ts` | 404・500 の JSON レスポンスとサーバーエラーのログ出力 |
+| `app/routes/_posts.ts` | 投稿一覧、ページ番号の検証、開発用 CORS |
 | `app/models/post.ts` | 投稿の件数と一覧を取得する SQL |
-| `app/routes/categories.ts` | カテゴリー一覧、開発用 CORS |
+| `app/routes/_categories.ts` | カテゴリー一覧、開発用 CORS |
 | `app/models/category.ts` | カテゴリー一覧を取得する SQL |
 | `app/models/index.ts`、`app/config/config.ts` | MySQL の接続プールと接続設定 |
 | `app/migrations/`、`app/seeders/` | 投稿とカテゴリーのテーブルと初期データ |
 | `app/scripts/db.cjs` | SQL の実行と適用履歴の管理 |
+
+新しい API を追加するときは、`app/routes/` に `_名前.ts` を作成し、同じ階層の `index.ts` でルーターを読み込んで `routes.use()` に登録します。`/api/v1` 配下のルートを追加するたびに `app.ts` を編集する必要はありません。
 
 ## 以前の構成を参照する場合
 

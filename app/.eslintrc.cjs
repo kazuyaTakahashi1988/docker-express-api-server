@@ -98,6 +98,20 @@ module.exports = {
           { ignoreCase: true, ignoreDeclarationSort: true },
         ],
 
+        // ファイル名の先頭に _ が付くファイルは、そのファイルと同階層でのみ import 可能
+        "no-restricted-imports": [
+          "error",
+          {
+            patterns: [
+              {
+                group: ["**/_*", "!./_*"],
+                message:
+                  "先頭に _ が付くファイル（例：_type.ts）はそのファイルと同階層でのみ import 可能です。",
+              },
+            ],
+          },
+        ],
+
         // アプリの運用条件に応じて安全性を判断する項目
         "sonarjs/content-length": "error",
         "sonarjs/pseudo-random": "error",
