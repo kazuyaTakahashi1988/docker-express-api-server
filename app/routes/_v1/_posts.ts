@@ -2,6 +2,10 @@ import { Router } from "express";
 
 import * as Post from "../../models/post";
 
+/* -----------------------------------------------
+ * "/api/v1/posts" 配下のルート
+ * ----------------------------------------------- */
+
 const router = Router();
 const perPage = 6;
 const clientOrigin = process.env.CLIENT_ORIGIN?.trim();

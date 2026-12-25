@@ -1,8 +1,8 @@
 import type { ErrorRequestHandler } from "express";
 
-/*
+/* -----------------------------------------------
  * 5xx系 エラーハンドラー
- */
+ * ----------------------------------------------- */
 
 // 500 Internal Server Error
 export const error500Handler: ErrorRequestHandler = (

@@ -9,10 +9,14 @@ import {
   // routesV2 ← 現状ダミー："/api/v2/xxxx" のルート追加時に使用
 } from "./routes";
 
+/* -----------------------------------------------
+ * Express 設定
+ * ----------------------------------------------- */
+
 const app = express();
 
 /*
- * Express 設定
+ * 基本設定・ミドルウェア設定
  */
 app.disable("x-powered-by");
 app.use(helmet());
@@ -21,7 +25,7 @@ app.use(logger("dev"));
 /*
  * 各API ルート設定
  */
-app.use("/api/v1", routesV1); // "/api/v1/xxxx" の各ルート
+app.use("/api/v1", routesV1); // "/api/v1" 配下のルート
 // app.use("/api/v2", routesV2); // 現状ダミー
 
 /*

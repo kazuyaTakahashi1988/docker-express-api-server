@@ -1,8 +1,8 @@
 import type { RequestHandler } from "express";
 
-/*
+/* -----------------------------------------------
  * 4xx系 エラーハンドラー
- */
+ * ----------------------------------------------- */
 
 // 404 Not Found
 export const error404Handler: RequestHandler = (_req, res) => {

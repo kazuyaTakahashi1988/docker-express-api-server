@@ -2,6 +2,10 @@ import { Router } from "express";
 
 import * as Category from "../../models/category";
 
+/* -----------------------------------------------
+ * "/api/v1/categories" 配下のルート
+ * ----------------------------------------------- */
+
 const router = Router();
 const clientOrigin = process.env.CLIENT_ORIGIN?.trim();
 
