@@ -2,6 +2,7 @@ import express from "express";
 import helmet from "helmet";
 import logger from "morgan";
 
+import categories from "./routes/categories";
 import posts from "./routes/posts";
 
 const app = express();
@@ -10,6 +11,7 @@ app.use(helmet());
 app.use(logger("dev"));
 
 app.use("/api/v1/posts", posts);
+app.use("/api/v1/categories", categories);
 
 app.use((_req, res) => {
   res.status(404).json({

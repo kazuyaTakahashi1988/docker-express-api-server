@@ -1,6 +1,6 @@
 # Express JSON API
 
-React から MySQL の投稿一覧を取得するための最小構成です。Express 5、TypeScript、Node.js 24、MySQL 8.4 を使用します。
+React から MySQL の投稿一覧とカテゴリー一覧を取得するための最小構成です。Express 5、TypeScript、Node.js 24、MySQL 8.4 を使用します。
 
 ## ローカル起動
 
@@ -29,7 +29,7 @@ test -d app/dist && test -d app/node_modules && echo "OK: both directories exist
 ↓↓↓↓↓
 <br>
 <br>
-以下のコマンドで `Posts` テーブルとサンプル投稿 11 件を作成します。既存の投稿一覧が表示できる環境では不要です。
+以下のコマンドで `Posts` と `Categories` テーブルを作成し、サンプル投稿 11 件とカテゴリー 13 件を登録します。投稿一覧だけをセットアップ済みの場合も、同じコマンドで未適用の SQL を実行できます。
 <br>
 <br>
 
@@ -40,6 +40,7 @@ docker compose exec dockerexpressapiserver npm run seed
 
 - [投稿一覧](http://localhost:3030/api/v1/posts)
 - [2ページ目](http://localhost:3030/api/v1/posts?page=2)
+- [カテゴリー一覧](http://localhost:3030/api/v1/categories)
 - [phpMyAdmin](http://localhost:8080)
 
 ## GET /api/v1/posts
@@ -60,6 +61,17 @@ console.log(data.data, data.meta);
 - `data` は `id`、`title`、`content`、`image` を持つ投稿の配列です。
 - `meta` は `page`、`perPage`、`total`、`totalPages` を返します。
 
+## GET /api/v1/categories
+
+カテゴリー全件を ID 降順で取得します。`data` は `id` と `category_name` を持つオブジェクトの配列です。カテゴリーがない場合は空配列を返します。
+
+```ts
+import axios from "axios";
+
+const { data } = await axios.get("http://localhost:3030/api/v1/categories");
+console.log(data.data);
+```
+
 ## ファイル構成
 
 | 場所 | 役割 |
@@ -68,8 +80,10 @@ console.log(data.data, data.meta);
 | `app/app.ts` | Express 設定、ルート登録、エラー処理 |
 | `app/routes/posts.ts` | 投稿一覧、ページ番号の検証、開発用 CORS |
 | `app/models/post.ts` | 投稿の件数と一覧を取得する SQL |
+| `app/routes/categories.ts` | カテゴリー一覧、開発用 CORS |
+| `app/models/category.ts` | カテゴリー一覧を取得する SQL |
 | `app/models/index.ts`、`app/config/config.ts` | MySQL の接続プールと接続設定 |
-| `app/migrations/`、`app/seeders/` | 投稿テーブルと初期データ |
+| `app/migrations/`、`app/seeders/` | 投稿とカテゴリーのテーブルと初期データ |
 | `app/scripts/db.cjs` | SQL の実行と適用履歴の管理 |
 
 ## 以前の構成を参照する場合
