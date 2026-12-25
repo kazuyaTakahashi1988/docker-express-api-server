@@ -1,13 +1,4 @@
-import { Router } from "express";
+export * from "./_v1"; // "/api/v1/xxxx" の各ルート
+// export * from "./_v2"; // 現状ダミー："/api/v2/xxxx" のルート追加時に使用
 
-import { categories } from "./_categories";
-import { posts } from "./_posts";
-
-export { error500Handler, error404Handler } from "./_errorHandler";
-
-export const routes = Router();
-
-// "ルート/api/v1/posts" 以下のリクエスト
-routes.use("/posts", posts);
-// "ルート/api/v1/categories" 以下のリクエスト
-routes.use("/categories", categories);
+export * from "./_errorHandler"; // 5xx、4xx 等エラーハンドラーのエクスポート

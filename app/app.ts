@@ -2,17 +2,31 @@ import express from "express";
 import helmet from "helmet";
 import logger from "morgan";
 
-import { error404Handler, error500Handler, routes } from "./routes";
+import {
+  error404Handler,
+  error500Handler,
+  routesV1,
+  // routesV2 ← 現状ダミー："/api/v2/xxxx" のルート追加時に使用
+} from "./routes";
 
 const app = express();
+
+/*
+ * Express 設定
+ */
 app.disable("x-powered-by");
 app.use(helmet());
 app.use(logger("dev"));
 
 /*
- * 各API ルートの設定
+ * 各API ルート設定
  */
-app.use("/api/v1", routes); // ルート/api/v1 以下のリクエスト
+app.use("/api/v1", routesV1); // "/api/v1/xxxx" の各ルート
+// app.use("/api/v2", routesV2); // 現状ダミー
+
+/*
+ * エラーハンドラー
+ */
 app.use(error404Handler); // 404 Not Found
 app.use(error500Handler); // 500 Internal Server Error
 

@@ -1,12 +1,11 @@
 import { Router } from "express";
 
-import * as Post from "../models/post";
+import * as Category from "../../models/category";
 
 const router = Router();
-const perPage = 6;
 const clientOrigin = "http://localhost:3000";
 
-// 開発用の React クライアントから投稿一覧を取得できるようにする。
+// 開発用の React クライアントからカテゴリー一覧を取得できるようにする。
 router.all("/", (req, res, next) => {
   res.vary("Origin");
   if (
@@ -28,30 +27,10 @@ router.all("/", (req, res, next) => {
   next();
 });
 
-router.get("/", async (req, res) => {
-  const input = req.query.page ?? "1";
-  if (
-    typeof input !== "string" ||
-    !/^[1-9]\d*$/.test(input) ||
-    Number(input) > 2147483647
-  ) {
-    return res.status(400).json({
-      error: { code: "BAD_REQUEST", message: "ページ番号が不正です。" },
-    });
-  }
-
-  const page = Number(input);
-  const { rows, count } = await Post.list(perPage, (page - 1) * perPage);
+router.get("/", async (_req, res) => {
+  const categories = await Category.findAll();
   res.set("Cache-Control", "no-store");
-  res.json({
-    data: rows,
-    meta: {
-      page,
-      perPage,
-      total: count,
-      totalPages: Math.ceil(count / perPage),
-    },
-  });
+  res.json({ data: categories });
 });
 
-export const posts = router;
+export const categories = router;
