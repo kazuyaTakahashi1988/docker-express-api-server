@@ -19,5 +19,6 @@
   "prettier.prettierPath": "./app/node_modules/prettier",
   "prettier.requireConfig": true,
   "js/ts.tsdk.path": "./app/node_modules/typescript/lib",
+  "eslint.useFlatConfig": true,
   "eslint.workingDirectories": ["./app"],
 }
