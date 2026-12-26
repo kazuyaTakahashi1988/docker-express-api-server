@@ -37,9 +37,22 @@ docker compose exec dockerexpressapiserver npm run dev
 - [投稿一覧](http://localhost:3030/api/v1/posts)
 - [2ページ目](http://localhost:3030/api/v1/posts?page=2)
 - [カテゴリー一覧](http://localhost:3030/api/v1/categories)
-- [phpMyAdmin](http://localhost:8080)
+- [phpMyAdmin](http://127.0.0.1:8080)（ローカルの `127.0.0.1` にのみポートを公開）
 
-## クライアントアプリ側（フロントエンド） のオリジン設定
+## 環境変数と CORS
+
+リポジトリ直下の `.env` から `compose.yaml` 経由で Express コンテナに設定を渡します。アプリと DB 操作用スクリプトは `app/config/index.ts` から設定を読み込みます。
+
+| `.env` の項目 | 用途 |
+| --- | --- |
+| `APP_PORT` | ホスト側の公開ポート。コンテナ内の `PORT` は 3030 |
+| `NODE_ENV` | `development`、`staging`、`test`、`production` のいずれか |
+| `MYSQL_DATABASE` | 通常の接続先 DB 名。コンテナ内では `DB_NAME` |
+| `DB_TEST_NAME` | `NODE_ENV=test` のときの接続先 DB 名。空欄なら `MYSQL_DATABASE` の値に `_test` を付加 |
+| `DB_LOGGING` | `true` でモデルが実行する SQL をログに出力。既定値は `false` |
+| `CLIENT_ORIGIN` | CORS で許可する React アプリのオリジン |
+
+### クライアントアプリのオリジン設定
 
 `CLIENT_ORIGIN` に、投稿一覧とカテゴリー一覧を取得する React アプリのオリジンを 1 つ指定します。末尾のスラッシュやパスは含めません。ローカル開発用の `.env` には次の値を設定します。
 
@@ -50,6 +63,10 @@ CLIENT_ORIGIN=http://localhost:3000
 ステージング・本番では環境ごとに `CLIENT_ORIGIN` を変更します。`NODE_ENV` を切り替えてもオリジンは自動で変わりません。値が未設定または空の場合、CORS の許可ヘッダーは返りません。`.env` の変更後は `docker compose up -d dockerexpressapiserver` で設定を反映します。
 
 `/api` 配下ではルート判定の前に CORS を適用します。許可したオリジンからは、未登録の URL に対する 404 などのエラー応答も読み取れます。`OPTIONS` は共通ミドルウェアが処理し、許可したオリジンには 204、それ以外には 403 を返します。
+
+CORS では `GET`、`HEAD`、`POST`、`PATCH`、`DELETE` と、`Content-Type`、`Authorization` ヘッダーを許可します。現在実装済みの API は投稿一覧とカテゴリー一覧の GET です。
+
+`/api` 配下では `Content-Type: application/json` のリクエストボディを最大 100 KB まで受け付けます。JSON の形式が不正な場合は 400、サイズ超過は 413、未対応のエンコーディングは 415 を JSON で返します。
 
 ## ビルドと開発時の再起動
 
@@ -117,12 +134,15 @@ console.log(data.data);
 | `app/controllers/_v1/_categories.ts` | カテゴリー取得と JSON 応答 |
 | `app/controllers/_v2/index.ts` | 将来の v2 用。現在は未使用 |
 | `app/controllers/_errorHandler/index.ts` | 404・500 ハンドラーの再エクスポート |
-| `app/controllers/_errorHandler/_error4xxHandler.ts` | 未登録の URL に対する 404 応答 |
+| `app/controllers/_errorHandler/_error4xxHandler.ts` | JSON 解析時の 400・413・415 応答と未登録 URL の 404 応答 |
 | `app/controllers/_errorHandler/_error5xxHandler.ts` | サーバーエラーのログ出力と 500 応答 |
 | `app/models/post.ts` | 投稿の件数と一覧を取得する SQL |
 | `app/models/category.ts` | カテゴリー一覧を取得する SQL |
 | `app/models/_sqlClient.ts` | MySQL の接続プールを管理し、各モデルで使う `select<T>()` を提供 |
-| `app/config/config.ts` | 環境ごとの MySQL 接続設定 |
+| `app/config/index.ts` | アプリと DB 操作用スクリプトに各設定を公開 |
+| `app/config/_database.ts` | 環境ごとの MySQL 接続設定と SQL ログ設定 |
+| `app/config/_cors.ts` | 許可するオリジン、HTTP メソッド、ヘッダーの設定 |
+| `app/config/_server.ts` | HTTP サーバーの待ち受けポート設定 |
 | `app/migrations/`、`app/seeders/` | 投稿とカテゴリーのテーブルと初期データ |
 | `app/scripts/db.cjs` | SQL の実行と適用履歴の管理 |
 

@@ -1,18 +1,20 @@
+import { corsConfig } from "../config";
+
 import type { RequestHandler } from "express";
 
 /* -----------------------------------------------
  * "/api" 配下の CORS 設定
  * ----------------------------------------------- */
 
-const clientOrigin = process.env.CLIENT_ORIGIN?.trim();
+const { clientOrigin, allowedMethods, allowedHeaders } = corsConfig;
 
 export const cors: RequestHandler = (req, res, next) => {
   res.vary("Origin");
   if (clientOrigin && req.get("Origin") === clientOrigin) {
     res.set({
       "Access-Control-Allow-Origin": clientOrigin,
-      "Access-Control-Allow-Methods": "GET, HEAD",
-      "Access-Control-Allow-Headers": "Content-Type, Authorization",
+      "Access-Control-Allow-Methods": allowedMethods,
+      "Access-Control-Allow-Headers": allowedHeaders,
     });
     if (req.method === "OPTIONS") return res.status(204).end();
   }

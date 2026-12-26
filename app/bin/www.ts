@@ -9,14 +9,14 @@ import * as http from "http";
 import createDebug from "debug";
 
 import app from "../app";
+import { serverPort as port } from "../config";
 
 const debug = createDebug("dockerexpressapiserver:server");
 
 /**
- * Get port from environment and store in Express.
+ * Store the configured port in Express.
  */
 
-const port = normalizePort(process.env.PORT || "3030");
 app.set("port", port);
 
 /**
@@ -32,26 +32,6 @@ const server = http.createServer(app);
 server.listen(port);
 server.on("error", onError);
 server.on("listening", onListening);
-
-/**
- * Normalize a port into a number, string, or false.
- */
-
-function normalizePort(val) {
-  const port = parseInt(val, 10);
-
-  if (isNaN(port)) {
-    // named pipe
-    return val;
-  }
-
-  if (port >= 0) {
-    // port number
-    return port;
-  }
-
-  return false;
-}
 
 /**
  * Event listener for HTTP server "error" event.

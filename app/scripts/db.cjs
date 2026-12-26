@@ -5,9 +5,7 @@ const path = require("node:path");
 
 const mysql = require("mysql2/promise");
 
-const config = require("../dist/config/config")[
-  process.env.NODE_ENV || "development"
-];
+const { databaseConfig } = require("../dist/config");
 
 // 既存 DB の適用履歴を引き継ぐため、履歴テーブル名と旧 .js ファイル名も認識する。
 async function history(db, table) {
@@ -62,10 +60,9 @@ async function seed(db) {
 }
 
 async function main(command) {
-  if (!config) throw new Error("Unknown NODE_ENV");
-  const db = await mysql.createConnection(config);
+  const db = await mysql.createConnection(databaseConfig);
   try {
-    await db.query("SET time_zone = ?", [config.timezone]);
+    await db.query("SET time_zone = ?", [databaseConfig.timezone]);
     // 同じ DB に対する同時実行を防ぐ。接続終了時にロックは解放される。
     const [[lock]] = await db.query(
       "SELECT GET_LOCK(DATABASE(), 10) AS acquired",
