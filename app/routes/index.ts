@@ -1,6 +1,15 @@
+import { Router } from "express";
+
+import { routesV1 } from "./_v1";
+// import { routesV2 } from "./_v2"; ← 現状ダミー
+
+const router = Router();
+
 /* -----------------------------------------------
- * 各バージョンのルーターのエクスポート
+ * "/api" 配下のバージョン別ルート設定
  * ----------------------------------------------- */
 
-export * from "./_v1"; // "/api/v1" 配下のルート
-// export * from "./_v2"; // 現状ダミー
+router.use("/v1", routesV1); // "/api/v1" 配下のルート
+// router.use("/v2", routesV2); // "/api/v2" 配下のルート
+
+export const routes = router;

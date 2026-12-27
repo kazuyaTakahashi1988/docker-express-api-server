@@ -8,10 +8,7 @@ import {
   jsonErrorHandler,
 } from "./controllers";
 import { cors } from "./middleware";
-import {
-  routesV1,
-  // routesV2 ← 現状ダミー
-} from "./routes";
+import { routes } from "./routes";
 
 /* -----------------------------------------------
  * Express 設定
@@ -25,14 +22,13 @@ const app = express();
 app.disable("x-powered-by");
 app.use(helmet());
 app.use(logger("dev"));
-app.use("/api", cors); // CORS 設定
-app.use("/api", json({ limit: "100kb" }), jsonErrorHandler); // JSON パース設定（リクエストボディ 100KB 超過時エラー）
 
 /*
- * 各API ルート設定
+ * API 設定
  */
-app.use("/api/v1", routesV1); // "/api/v1" 配下のルート
-// app.use("/api/v2", routesV2);
+app.use("/api", cors); // CORS 設定
+app.use("/api", json({ limit: "100kb" }), jsonErrorHandler); // JSON パース設定（リクエストボディ 100KB 超過時エラー）
+app.use("/api", routes); // ルート追加設定
 
 /*
  * 404, 500 時のエラーハンドラー

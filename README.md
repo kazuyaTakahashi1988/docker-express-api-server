@@ -110,7 +110,7 @@ console.log(data.data);
 `GET /api/v1/posts?page=2` の場合、次の順に処理します。
 
 1. `app.ts` が `/api` 配下のリクエストに共通の CORS 設定を適用します。
-2. `routes` が `/api/v1` → `/posts` → `GET /` の順に照合し、`controllersV1.getPosts` を呼び出します。
+2. `app.ts` が `/api` 配下のリクエストを `routes` に渡します。`routes/index.ts` が `/v1`、`routes/_v1/index.ts` が `/posts` を照合し、`GET /` で `controllersV1.getPosts` を呼び出します。
 3. `controllers` がページ番号を検証し、`Post.list(6, 6)` で先頭の 6 件を飛ばして次の 6 件を要求します。
 4. `models/post.ts` が `_sqlClient.ts` の `select()` を使い、MySQL から投稿の総件数と指定ページの投稿を取得します。
 5. コントローラーが投稿一覧を `data`、ページ情報を `meta` にまとめて JSON で返します。
@@ -123,7 +123,7 @@ console.log(data.data);
 | `app/app.ts` | Express 設定、共通ミドルウェア、ルーター、エラーハンドラーの登録 |
 | `app/middleware/index.ts` | 共通ミドルウェアを `app.ts` に公開 |
 | `app/middleware/_cors.ts` | `/api` 配下の CORS 設定とプリフライト処理 |
-| `app/routes/index.ts` | `routesV1` を `app.ts` に公開 |
+| `app/routes/index.ts` | バージョン別のルーターを登録し、`routes` として `app.ts` に公開 |
 | `app/routes/_v1/index.ts` | `/posts` と `/categories` を `router` に登録し、`routesV1` としてエクスポート |
 | `app/routes/_v1/_posts.ts` | 投稿一覧の GET と `getPosts` の対応付け |
 | `app/routes/_v1/_categories.ts` | カテゴリー一覧の GET と `getCategories` の対応付け |
@@ -153,7 +153,11 @@ console.log(data.data);
 3. `app/routes/_v1/_名前.ts` で `../../controllers` から `controllersV1` を読み込み、HTTP メソッドと処理を対応付けます。
 4. `app/routes/_v1/index.ts` でルーターを読み込み、`router.use()` でパスに登録します。
 
-`app.ts` で `routesV1` を `/api/v1` に登録済みです。例えば `router.use("/posts", posts)` の登録先は `/api/v1/posts` です。v1 のルート追加時に `app.ts` や `app/routes/index.ts` を編集する必要はありません。
+`app/app.ts` で `/api`、`app/routes/index.ts` で `/v1` を登録済みです。例えば `router.use("/posts", posts)` の登録先は `/api/v1/posts` です。v1 内のルート追加時にこの 2 ファイルを編集する必要はありません。
+
+### 新しい API バージョンを追加する手順
+
+例えば v2 を追加する場合は、`app/routes/_v2/index.ts` で `routesV2` をエクスポートし、`app/routes/index.ts` で `./_v2` から読み込んで `router.use("/v2", routesV2)` を追加します。`app/app.ts` の変更は不要です。
 
 ## 以前の構成を参照する場合
 
