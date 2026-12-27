@@ -24,6 +24,17 @@ docker compose exec dockerexpressapiserver npm run migrate
 docker compose exec dockerexpressapiserver npm run seed
 ```
 
+### MySQL 接続時に `PUBLIC_KEY_RETRIEVAL_NOT_ALLOWED` が出る場合
+
+ローカルの Docker Compose では MySQL と API が `mysql_socket` ボリュームを共有します。API・マイグレーション・シードは共通の接続設定を使い、`DB_SOCKET_PATH` が指定されている場合は TCP のホストとポートより Unix ソケットを優先します。
+
+変更前からコンテナを起動している場合は、以下のコマンドで設定を反映してからマイグレーションを実行します。既存の MySQL データはそのまま使用します。
+
+```bash
+docker compose up -d --wait mysql dockerexpressapiserver
+docker compose exec dockerexpressapiserver npm run migrate
+```
+
 ## アプリが開けない場合、追加で以下のコマンドを叩く
 
 ```bash

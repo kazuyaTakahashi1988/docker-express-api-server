@@ -10,6 +10,7 @@ services:
       TZ: ${TZ:-Asia/Tokyo}
     volumes:
       - ${MYSQL_DATA_DIR:-./.data/mysql8.4}:/var/lib/mysql
+      - mysql_socket:/var/run/mysqld
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -p$${MYSQL_ROOT_PASSWORD} --silent"]
       interval: 10s
@@ -44,6 +45,7 @@ services:
       NODE_ENV: ${NODE_ENV:-development}
       CLIENT_ORIGIN: ${CLIENT_ORIGIN:-}
       PORT: 3030
+      DB_SOCKET_PATH: /var/run/mysqld/mysqld.sock
       DB_HOST: mysql
       DB_PORT: ${MYSQL_PORT:-3306}
       DB_NAME: ${MYSQL_DATABASE:-express_db}
@@ -57,4 +59,8 @@ services:
     init: true
     volumes:
       - ./app:/usr/src/app
+      - mysql_socket:/var/run/mysqld:ro
     command: sh -c "npm install && npm run dev"
+
+volumes:
+  mysql_socket:

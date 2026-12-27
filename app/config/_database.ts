@@ -18,6 +18,8 @@ export const databaseConfig = {
       : database,
   host: process.env.DB_HOST || "mysql",
   port: Number(process.env.DB_PORT || 3306),
+  // ローカルの Docker Compose では TCP より Unix ソケットを優先
+  socketPath: process.env.DB_SOCKET_PATH || undefined,
   timezone: "+09:00",
   charset: "utf8mb4",
 };
