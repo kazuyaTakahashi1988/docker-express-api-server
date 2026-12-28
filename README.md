@@ -35,6 +35,22 @@ docker compose up -d --wait mysql dockerexpressapiserver
 docker compose exec dockerexpressapiserver npm run migrate
 ```
 
+## コミット前のチェック（Husky）
+
+初回はホスト側に Node.js 24 以上と npm 11 以上を用意し、リポジトリ直下で次のコマンドを実行します。
+
+```bash
+npm --prefix app install
+```
+
+`prepare` が Git に `app/.husky/_` をフックの場所として登録します。Docker からはリポジトリ直下の `.git` が見えないため、コンテナ内の依存関係のインストールでは登録をスキップします。
+
+コミット前に `app/` 全体を Prettier、ESLint、TypeScript の順にチェックし、エラーがあればコミットを中止します。ステージングしていない変更も対象です。手動で確認する場合も同じコマンドを使えます。
+
+```bash
+npm --prefix app run checker
+```
+
 ## アプリが開けない場合、追加で以下のコマンドを叩く
 
 ```bash

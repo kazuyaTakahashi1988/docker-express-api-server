@@ -3,6 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "scripts": {
+    "prepare": "if [ -e ../.git ] && [ \"$NODE_ENV\" != production ]; then cd .. && husky app/.husky; fi",
     "start": "node ./dist/bin/www.js",
     "dev": "nodemon",
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true, maxRetries: 3 })\"",
@@ -11,10 +12,11 @@
     "migrate": "npm run build && node scripts/db.cjs migrate",
     "seed": "npm run build && node scripts/db.cjs seed",
     "audit": "npm audit",
-    "lint": "eslint .",
+    "lint": "eslint . && npm run typecheck",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
-    "format:check": "prettier --check ."
+    "format:check": "prettier --check .",
+    "checker": "npm run format:check && npm run lint"
   },
   "dependencies": {
     "debug": "^4.4.3",
@@ -37,6 +39,7 @@
     "eslint-plugin-import": "^2.32.0",
     "eslint-plugin-sonarjs": "^3.0.7",
     "globals": "13.24.0",
+    "husky": "^9.1.7",
     "nodemon": "^3.1.11",
     "prettier": "^3.6.2",
     "typescript": "^6.0.3"
