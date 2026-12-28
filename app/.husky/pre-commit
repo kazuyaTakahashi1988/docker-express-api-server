@@ -1,1 +1,5 @@
-npm --prefix app run checker
+if command -v npm >/dev/null 2>&1; then
+  exec npm --prefix app run checker
+fi
+
+exec docker compose run --rm --no-deps -T dockerexpressapiserver npm run checker
