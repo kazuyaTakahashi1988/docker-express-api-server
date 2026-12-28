@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "scripts": {
-    "prepare": "if [ -e ../.git ] && [ \"$NODE_ENV\" != production ]; then sh scripts/install-husky.sh; fi",
+    "prepare": "if [ -e ../.git ] && [ \"$NODE_ENV\" != production ]; then cd .. && husky app/.husky; fi",
     "start": "node ./dist/bin/www.js",
     "dev": "nodemon",
     "clean": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true, maxRetries: 3 })\"",

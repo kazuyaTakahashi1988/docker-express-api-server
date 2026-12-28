@@ -37,16 +37,18 @@ docker compose exec dockerexpressapiserver npm run migrate
 
 ## コミット前のチェック（Husky）
 
-`docker compose up -d --build` で Husky も自動登録されます。ホストでの `npm install` は不要です。通常の Git クローンで、API の初回起動が完了してからコミットしてください。
-
-起動時に `husky` コンテナがこのリポジトリの `core.hooksPath` に `app/.husky/_` を設定し、正常終了します。API コンテナには `.git` をマウントしません。リポジトリに別のフックパスや実行可能な `.git/hooks/pre-commit` が設定されている場合は、既存設定を優先して登録をスキップします。
-
-コミット前に `app/` 全体を Prettier、ESLint、TypeScript の順にチェックし、エラーがあればコミットを中止します。ステージングしていない変更も対象です。ホストに npm がある場合はローカルで実行し、ない場合は Docker Compose でチェック専用の一時コンテナを起動します。
-
-手動で同じチェックを実行する場合は、リポジトリ直下で以下を実行します。
+初回はホスト側に Node.js 24 以上と npm 11 以上を用意し、リポジトリ直下で次のコマンドを実行します。
 
 ```bash
-git hook run pre-commit
+npm --prefix app install
+```
+
+`prepare` が Git に `app/.husky/_` をフックの場所として登録します。Docker からはリポジトリ直下の `.git` が見えないため、コンテナ内の依存関係のインストールでは登録をスキップします。
+
+コミット前に `app/` 全体を Prettier、ESLint、TypeScript の順にチェックし、エラーがあればコミットを中止します。ステージングしていない変更も対象です。手動で確認する場合も同じコマンドを使えます。
+
+```bash
+npm --prefix app run checker
 ```
 
 ## アプリが開けない場合、追加で以下のコマンドを叩く
