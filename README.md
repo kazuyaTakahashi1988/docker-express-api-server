@@ -11,10 +11,10 @@ cp -n .env.example .env
 docker compose up -d --build
 ```
 
-起動後、コンテナ内で依存パッケージのインストールと TypeScript のビルドが実行されます。初回は数分かかる場合があります。次のコマンドでローカルに起動ファイルが生成されたことを確認できます。
+起動後、コンテナ内で依存パッケージのインストールと TypeScript のビルドが実行されます。初回は数分かかる場合があります。次のコマンドでコンテナ内の依存パッケージと起動ファイルを確認できます。
 
 ```bash
-test -f app/dist/bin/www.js && test -d app/node_modules && echo "OK"
+docker compose exec dockerexpressapiserver sh -c 'test -f node_modules/express/package.json && test -f dist/bin/www.js && echo "Both OK!!"'
 ```
 
 以下のコマンドで `Posts` と `Categories` テーブルを作成し、サンプル投稿 11 件とカテゴリー 13 件を登録します。投稿一覧だけをセットアップ済みの場合も、同じコマンドで未適用の SQL を実行できます。
@@ -35,11 +35,23 @@ docker compose up -d --wait mysql dockerexpressapiserver
 docker compose exec dockerexpressapiserver npm run migrate
 ```
 
+## ホストとコンテナの依存パッケージ
+
+ソースコードと `app/dist/` はホストとコンテナで共有します。`node_modules` は各 OS 用のパッケージが混在しないように分けています。
+
+| 環境 | 保存先 | 用途 |
+| --- | --- | --- |
+| ホスト | `app/node_modules/` | VS Code、Husky、ホスト側のチェック |
+| API コンテナ | 名前付きボリューム `app_node_modules`（`/usr/src/app/node_modules`） | API の起動、ビルド、DB 操作 |
+
+既存の環境では `docker compose up -d dockerexpressapiserver` でマウント設定を反映します。依存パッケージを変更したときは、ホストで `npm --prefix app install`、起動中のコンテナで `docker compose exec dockerexpressapiserver npm install` を実行して両方に反映します。
+
 ## コミット前のチェック（Husky）
 
-初回はホスト側に Node.js 24 以上と npm 11 以上を用意し、リポジトリ直下で次のコマンドを実行します。
+初回コミット前にホスト側に Node.js 24 以上と npm 11 以上を用意し、リポジトリ直下で次のコマンドを実行します。Docker の起動だけではホスト側の依存パッケージや Husky はセットアップされません。
 
 ```bash
+# node -v 24.x であることを確認して以下のコマンドを叩く
 npm --prefix app install
 ```
 
