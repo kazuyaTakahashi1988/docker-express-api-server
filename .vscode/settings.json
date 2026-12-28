@@ -19,10 +19,6 @@
   "prettier.prettierPath": "./app/node_modules/prettier",
   "prettier.requireConfig": true,
   "js/ts.tsdk.path": "./app/node_modules/typescript/lib",
-  "js/ts.tsdk.promptToUseWorkspaceVersion": true,
-  "eslint.enable": true,
-  "eslint.run": "onType",
   "eslint.useFlatConfig": true,
-  "eslint.validate": ["javascript", "typescript"],
   "eslint.workingDirectories": ["./app"],
 }
