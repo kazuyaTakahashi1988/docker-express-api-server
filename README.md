@@ -2,7 +2,7 @@
 
 # Express JSON API
 
-React から MySQL の投稿一覧とカテゴリー一覧を取得するための最小構成です。Express 5、TypeScript、Node.js 24、MySQL 8.4 を使用します。
+React から MySQL の投稿一覧とカテゴリー一覧を取得するための最小構成APIサーバー。Express 5、TypeScript、Node.js 24、MySQL 8.4 を使用。
 
 <br>
 
@@ -42,7 +42,7 @@ cp -n .env.example .env
 docker compose up -d --build
 ```
 
-上記コマンド成功後、ローカルに `app/dist` & `app/node_modules` フォルダが自動生成される
+上記コマンド成功後、ホスト側に `app/dist/bin/www.js` ファイル、 コンテナ側にパッケージファイルが自動生成される
 <br>
 <sub>（裏でコンパイルおよびシンクが走っているため2~3分、要待ち）</sub>
 <br>
@@ -50,7 +50,7 @@ docker compose up -d --build
 ↓↓↓↓↓
 <br>
 <br>
-<sub># 起動ファイル `app/dist/bin/www.js` & パッケージファイル `app/node_modules/express/package.json` が自動生成されたかを確認するコマンド</sub>
+<sub># 起動ファイル `app/dist/bin/www.js` & パッケージファイルが自動生成されたかを確認するコマンド</sub>
 
 ```bash
 # "Both OK!! 次に進んでいいよ!!" が表示されないなら2~3分、要待ち
@@ -79,9 +79,9 @@ docker compose exec dockerexpressapiserver npm run seed
 ## 動作確認できない場合、追加で以下のコマンドを叩く
 
 ```bash
-docker compose exec dockerexpress npm run typecheck
-docker compose exec dockerexpress npm run build
-docker compose exec dockerexpress npm run dev
+docker compose exec dockerexpressapiserver npm run typecheck
+docker compose exec dockerexpressapiserver npm run build
+docker compose exec dockerexpressapiserver npm run dev
 ```
 
 <br>
@@ -101,10 +101,10 @@ node -v
 npm --prefix app install
 ```
 
-<sub>※ VS Code側で 以下の対応をすれば「リアルタイムリンティング（Real-time Linting）」および「インライン診断（Inline Diagnostics）」も有効化されます</sub>
+<sub>※ VS Code側で 以下の対応をすれば「リアルタイムリンティング（Real-time Linting）」および「インライン診断（Inline Diagnostics）」も有効化される</sub>
 
 ```bash
-- TypeScriptの使用バージョンを Use Workspace Version（/app/node_modules/typescript/lib）にする
-- Restart ESLint Server で ESLint を再起動する
+- TypeScript のバージョン選択を Use Workspace Version（./app/node_modules/typescript/lib）にする
+- コマンドパレットから ESLint: Restart ESLint Server を実行（ESLintを再起動する）
 - VS Code自体を再起動する
 ```
