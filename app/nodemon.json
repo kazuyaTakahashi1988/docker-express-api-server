@@ -9,7 +9,7 @@
     "routes/**/*.ts"
   ],
   "ext": "ts,json",
-  "ignore": ["dist", "node_modules", "public/uploads"],
+  "ignore": ["dist", "node_modules"],
   "exec": "npm run build && node ./dist/bin/www.js",
   "delay": "200ms"
 }

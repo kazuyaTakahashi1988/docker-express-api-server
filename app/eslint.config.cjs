@@ -9,13 +9,7 @@ const globals = require("globals");
 
 module.exports = defineConfig(
   // 旧設定の除外対象と lint コマンドの対象拡張子を維持
-  globalIgnores([
-    "**/dist/",
-    "**/node_modules/",
-    "**/public/",
-    "**/.*",
-    "**/*.mjs",
-  ]),
+  globalIgnores(["**/dist/", "**/node_modules/", "**/.*", "**/*.mjs"]),
   {
     files: ["**/*.{js,cjs,ts}"],
     extends: [js.configs.recommended, ts.configs["flat/recommended"], prettier],
