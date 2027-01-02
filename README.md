@@ -86,7 +86,7 @@ docker compose exec dockerexpressapiserver npm run dev
 
 <br>
 
-## コミット前チェック（Husky）を有効にしたい場合、追加で以下のコマンドを叩く
+## Husky と ESLint / TypeScript チェックの<br>リアルタイム Linting およびインライン診断を有効化したい場合、<br>追加で以下のコマンドを叩く
 
 <sub># node バージョンを確認するコマンド</sub>
 
